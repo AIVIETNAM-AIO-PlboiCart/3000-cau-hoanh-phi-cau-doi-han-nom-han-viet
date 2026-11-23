@@ -166,7 +166,7 @@ def _vote_item(project, item_id, crops):
     targets = _unknown_targets(crops, profile, votes)
     pieces = {"han": [], "phien_am": [], "viet": []}
     names = {"han": "HÁN", "phien_am": "PHIÊN ÂM"}
-    can_xem, flags, by_region = [], [], {}
+    can_xem, flags, by_region, slot_of = [], [], {}, {}
     for c in crops:
         v = votes[c["crop_id"]]
         by_region.setdefault(c["region"], []).append(c["crop_id"])
@@ -174,6 +174,8 @@ def _vote_item(project, item_id, crops):
             if f not in flags:
                 flags.append(f)
         text, region = v["voted"], c["region"]
+        slot_of[c["crop_id"]] = (targets[c["crop_id"]] if region == "unknown"
+                                 else "pending" if region == "quoc_ngu_pending" else _slot(region, profile))
         if region == "unknown":
             t = targets[c["crop_id"]]
             if t:
@@ -202,7 +204,7 @@ def _vote_item(project, item_id, crops):
             "crops": by_region,
             "han_voted": join("han"), "phien_am_voted": join("phien_am"), "viet_voted": join("viet"),
             "han_fallback": "\n".join(ru) if han_crops and all(ru) else "",
-            "flags": flags, "can_xem": can_xem, "votes": votes}
+            "slot_of": slot_of, "flags": flags, "can_xem": can_xem, "votes": votes}
 
 
 def vote_section(project) -> list[dict]:

@@ -23,7 +23,7 @@ COLS = ["item_id", "pages", "img_han", "img_phien_am", "img_viet",
 NOTE_SHEET = "GHI_CHU_BAN_DICH"
 NOTE_COLS = ["Tên tác phẩm", "Câu Hán", "Câu Việt", "Lỗi", "Đề xuất chỉnh sửa"]
 TOOL_COLS = ["tinh_trang_dich_am", "loi_dich_am", "goi_y_tool"]
-WIDTHS = {"item_id": 16, "pages": 7, "img_han": 40, "img_phien_am": 40, "img_viet": 40, "can_xem": 36,
+WIDTHS = {"item_id": 16, "pages": 7, "img_han": 60, "img_phien_am": 60, "img_viet": 60, "can_xem": 36,
           "flags": 28, "tinh_trang_dich_am": 16, "loi_dich_am": 30, "goi_y_tool": 30, "drop": 6}
 BACKUP_KEEP = 3
 SIDES = ("han", "phien_am", "viet")
@@ -73,12 +73,12 @@ def _stack(paths, dst, w=420):
 
 
 def _slots(v):
-    """crop_id theo khe han/phien_am/viet. Nôm: Quốc ngữ (vùng viet) thuộc khe phiên âm."""
-    nom = v.get("profile") == "nom"
-    slot = {"han": "han", "nom": "han", "phien_am": "phien_am", "viet": "phien_am" if nom else "viet"}
+    """crop_id theo khe han/phien_am/viet, đọc từ v["slot_of"] (voting ghi). pending → cả phiên âm và dịch;
+    unknown thừa (None) → không khe nào."""
     out = {"han": [], "phien_am": [], "viet": []}
-    for region, ids in v["crops"].items():
-        out[slot.get(region, "viet")] += ids
+    for cid, t in v["slot_of"].items():
+        for s in ("phien_am", "viet") if t == "pending" else (t,) if t else ():
+            out[s].append(cid)
     return out
 
 
@@ -148,6 +148,7 @@ def write_review(project, voted: list, tool: dict | None = None) -> dict:
                 key = f"{v['item_id']}.{side}"
                 if is_edit(k, side):
                     edited.append(key)
+                    auto_now[key] = auto_prev.get(key, v[f"{side}_voted"])  # mốc cũ → nhận sửa tay ổn định
                     finals[side] = k[f"{side}_final"]
                 else:
                     auto_now[key] = v[f"{side}_voted"]
@@ -171,7 +172,7 @@ def write_review(project, voted: list, tool: dict | None = None) -> dict:
                     dst = thumbs / f"{v['item_id']}_{slot}.png"
                     hmax = max(hmax, _stack(paths, dst)[1])
                     ws.add_image(XLImage(str(dst)), f"{letter(col)}{i}")
-            ws.row_dimensions[i].height = max(30, hmax * 0.75)
+            ws.row_dimensions[i].height = min(409, max(30, hmax * 0.75))
             for c in ws[i]:
                 c.alignment = Alignment(wrap_text=True, vertical="top")
             for side in SIDES:

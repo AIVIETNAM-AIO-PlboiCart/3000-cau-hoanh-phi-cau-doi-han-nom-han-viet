@@ -165,3 +165,13 @@ def test_unknown_multiline_han_votes_agree(tmp_path):
     it = vote_section(p)[0]
     assert it["han_voted"] == "顯其光"
     assert "low_agreement" not in it["flags"]
+
+
+def test_slot_of_recorded(tmp_path):
+    p = make_project(tmp_path)
+    one(p, 37, "p0037_i001", 1, "han", "昔樹今花", box=(0, 0, 40, 20))
+    c = one(p, 37, "p0037_i001", 2, "unknown", "Hiển kỳ", box=(0, 30, 40, 50))
+    one(p, 37, "p0037_i001", 3, "viet", "Hiển kỳ", box=(0, 60, 40, 80))
+    item = vote_section(p)[0]
+    assert item["slot_of"][c["crop_id"]] == "phien_am"
+    assert sorted(item["slot_of"].values()) == ["han", "phien_am", "viet"]

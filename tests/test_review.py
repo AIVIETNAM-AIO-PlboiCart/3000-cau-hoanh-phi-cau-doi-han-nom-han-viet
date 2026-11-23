@@ -110,3 +110,37 @@ def test_locked_file_message(tmp_path, monkeypatch):
     monkeypatch.setattr(review, "ensure_writable", boom)
     with pytest.raises(RuntimeError, match="đang mở trong Excel"):
         write_review(p, voted)
+
+
+def test_unknown_phien_am_shown_in_phien_am_columns(tmp_path):
+    p = make_project(tmp_path)
+    add_crop(p, 37, "p0037_i001", 1, "han", H, box=(0, 0, 40, 20))
+    add_crop(p, 37, "p0037_i001", 2, "unknown", {**H, **V}, box=(0, 30, 40, 50))
+    add_crop(p, 37, "p0037_i001", 3, "viet", V, box=(0, 60, 40, 80))
+    voted = vote_section(p)
+    write_review(p, voted)
+    r = row_of(p, "p0037_i001")
+    assert r["pa_vietocr"] == "Tích thụ" and r["phien_am_final"]
+    assert r["viet_vietocr"] == "Tích thụ" and r["viet_vietocr"].count("Tích") == 1
+
+
+def test_spare_unknown_not_in_viet_columns(tmp_path):
+    p = make_project(tmp_path)
+    add_crop(p, 37, "p0037_i001", 1, "han", H, box=(0, 0, 40, 20))
+    add_crop(p, 37, "p0037_i001", 2, "phien_am", V, box=(0, 30, 40, 50))
+    add_crop(p, 37, "p0037_i001", 3, "viet", V, box=(0, 60, 40, 80))
+    add_crop(p, 37, "p0037_i001", 4, "unknown", {**H, **V}, box=(0, 90, 40, 110))
+    write_review(p, vote_section(p))
+    r = row_of(p, "p0037_i001")
+    assert r["viet_vietocr"] == "Tích thụ" and r["pa_vietocr"] == "Tích thụ"
+
+
+def test_edit_equal_to_model_hyp_survives_two_regenerations(tmp_path):
+    p, voted = setup(tmp_path)
+    write_review(p, voted)
+    edit(p, {(2, "han_final"): "昔樹今化"})
+    write_review(p, voted)
+    voted2 = [{**v, "han_voted": "X" + v["han_voted"]} for v in voted]
+    write_review(p, voted2)
+    write_review(p, voted2)
+    assert row_of(p, "p0037_i001")["han_final"] == "昔樹今化"
