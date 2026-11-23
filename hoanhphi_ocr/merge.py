@@ -19,7 +19,9 @@ OCR_MODELS = {"PaddleOCRV5": "PP-OCRv5 (Hán, chạy local)",
               "SenOCR-Vi": "VietAlphaLabs/SenOCR-Vi (Việt, Kaggle)",
               "VietOCR": "VietOCR vgg_transformer (Việt, local)",
               "Qwen2.5-VL-7B": "Qwen/Qwen2.5-VL-7B-Instruct (Hán + Việt, Kaggle)"}
-STATS_HEADER = ["phần", "người làm", "trang", "số dòng", "tình trạng"]
+STATS_HEADER = ["phần", "trang", "số dòng", "tình trạng"]
+PHAN_CONG_HEADER = ["phần", "người làm", "file zip", "trang", "số dòng", "tình trạng"]
+PHAN_CONG_FILE = "phan_cong.xlsx"   # chỉ cho nhóm trưởng, ghi trong INBOX (ngoài thư mục nộp)
 
 
 def _text(zf, name):
@@ -97,7 +99,7 @@ def merge_submissions(root, inbox, dest, copy_images="all", n_members=4, min_row
     for d in ALL_DIRS:
         dir_of(d).mkdir(parents=True, exist_ok=True)
 
-    rows, stat_rows = [], []
+    rows, stat_rows, phan_cong = [], [], []
     label = {d: {} for d in ALL_DIRS}      # tên ảnh -> (dòng Label, phần)
     fstate = {d: {} for d in ALL_DIRS}
     for sid in order:
@@ -137,11 +139,13 @@ def merge_submissions(root, inbox, dest, copy_images="all", n_members=4, min_row
                     (dir_of(d) / n.split("/", 1)[1]).write_bytes(blob)
         tinh_trang = "đủ" if man.get("complete") else f"thiếu: {man.get('missing_pages') or 'phiếu OCR'}"
         sections[sid] = {"status": "ok" if man.get("complete") else "thiếu", "file": zp.name,
-                         "owner": man.get("owner", ""), "pages_done": man.get("pages_done"),
+                         "pages_done": man.get("pages_done"),
                          "pages_total": man.get("pages_total"), "missing_pages": man.get("missing_pages"),
                          "n_rows": len(sec_rows), "n_images": len(imgs)}
-        stat_rows.append([sid, man.get("owner") or "(chưa ghi tên)", f"{man.get('pages_done')}/{man.get('pages_total')}",
-                          len(sec_rows), tinh_trang])
+        trang = f"{man.get('pages_done')}/{man.get('pages_total')}"
+        stat_rows.append([sid, trang, len(sec_rows), tinh_trang])
+        phan_cong.append([sid, (man.get("owner") or "").strip() or "(chưa ghi tên)", zp.name,
+                          trang, len(sec_rows), tinh_trang])
 
     for d in ALL_DIRS:
         _write(dir_of(d) / "Label.txt", "".join(v[0] + "\n" for v in label[d].values()))
@@ -163,8 +167,8 @@ def merge_submissions(root, inbox, dest, copy_images="all", n_members=4, min_row
     w2.append(STATS_HEADER)
     for r in stat_rows:
         w2.append(r)
-    w2.append(["TỔNG", "", "", len(rows), ""])
-    w2.append([f"chỉ tiêu {n_members} người x {min_rows_per_member}", "", "", target,
+    w2.append(["TỔNG", "", len(rows), ""])
+    w2.append([f"chỉ tiêu {n_members} người x {min_rows_per_member}", "", target,
                "đạt" if len(rows) >= target else f"thiếu {target - len(rows)}"])
     save_wb(wb, xlsx)
     checks = check_tsv_xlsx(tsv, xlsx)
@@ -180,6 +184,17 @@ def merge_submissions(root, inbox, dest, copy_images="all", n_members=4, min_row
               "ghi_chu": "File dich_nghia_clean.txt bỏ các dòng dịch nghĩa rỗng (vd. câu đối Nôm); "
                          "han_clean/phien_am_clean mỗi dòng một vế."}
     write_json(d_bc / "thong_ke.json", report)
+
+    pc_path = inbox / PHAN_CONG_FILE
+    ensure_writable(pc_path)
+    wb_pc = Workbook()
+    ws_pc = wb_pc.active
+    ws_pc.title = "PHAN_CONG"
+    ws_pc.append(PHAN_CONG_HEADER)
+    for r in phan_cong:
+        ws_pc.append(r)
+    save_wb(wb_pc, pc_path)
+    report["phan_cong"] = str(pc_path)
     return report
 
 
@@ -187,7 +202,7 @@ def print_merge(report: dict) -> None:
     print(f"{'phần':26} {'trạng thái':10} {'trang':>8} {'dòng':>7}  ghi chú")
     for sid, s in report["sections"].items():
         pages = f"{s.get('pages_done')}/{s.get('pages_total')}" if "pages_done" in s else ""
-        note = s.get("owner", "") + (f" | thiếu trang {s['missing_pages']}" if s.get("missing_pages") else "")
+        note = f"thiếu trang {s['missing_pages']}" if s.get("missing_pages") else ""
         print(f"{sid:26} {s['status']:10} {pages:>8} {s.get('n_rows', ''):>7}  {note}")
     for name, why in report["invalid_zips"]:
         print(f"KHÔNG DÙNG {name}: {why}")

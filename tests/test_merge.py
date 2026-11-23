@@ -93,8 +93,8 @@ def test_merged_tsv_equals_xlsx_three_cols(tmp_path):
     assert res["ok"] and res["n_rows"] == 3
     wb = load_workbook(xlsx)
     stats = list(wb["THONG_KE"].iter_rows(values_only=True))
-    assert stats[0][0] == "phần" and any(r[0] == "TỔNG" and r[3] == 3 for r in stats)
-    assert any(r[3] == 8000 for r in stats)
+    assert stats[0][0] == "phần" and any(r[0] == "TỔNG" and r[2] == 3 for r in stats)
+    assert any(r[2] == 8000 for r in stats)
     tk = json.loads((dest / "05_bao_cao/thong_ke.json").read_text(encoding="utf-8"))
     assert "SenOCR-Zh" in tk["ocr_models"]
 
@@ -163,9 +163,19 @@ def test_merge_warns_when_newer_zip_invalid_and_clears_nguon(tmp_path, capsys):
     assert not (dest / "01_nguon/cu.txt").exists() and (dest / "01_nguon/book.pdf").exists()
 
 
-def test_merge_empty_owner_shown(tmp_path):
+def test_owner_not_in_deliverable_but_in_phan_cong(tmp_path):
     p, inbox, dest = _setup(tmp_path)
-    _zip(inbox, "hoanh_phi", [("甲", "", "")], owner="")
-    merge_submissions(tmp_path, inbox, dest)
+    _zip(inbox, "hoanh_phi", [("甲", "", "")], owner="Nguyễn Văn A")
+    _zip(inbox, "cau_doi_nom", [("丙", "c", "")], owner="", pages=(61,))
+    rep = merge_submissions(tmp_path, inbox, dest)
     ws = load_workbook(dest / "04_dong_hang" / f"{BOOK}_parallel.xlsx")["THONG_KE"]
-    assert ws.cell(2, 2).value == "(chưa ghi tên)"
+    cells = [c for r in ws.iter_rows(values_only=True) for c in r]
+    assert "người làm" not in cells and "Nguyễn Văn A" not in cells
+    tk = (dest / "05_bao_cao/thong_ke.json").read_text(encoding="utf-8")
+    assert "Nguyễn Văn A" not in tk and '"owner"' not in tk
+    pc = inbox / "phan_cong.xlsx"
+    assert rep["phan_cong"] == str(pc)
+    rows = list(load_workbook(pc).active.iter_rows(values_only=True))
+    assert rows[0][:2] == ("phần", "người làm")
+    assert ("hoanh_phi", "Nguyễn Văn A") in [r[:2] for r in rows]
+    assert ("cau_doi_nom", "(chưa ghi tên)") in [r[:2] for r in rows]

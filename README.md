@@ -13,7 +13,7 @@ NB1 ── zip crop ──▶ NB2 ── vlm_results.zip ──▶ NB1 (nhập) 
 | 2 | `NB2_kaggle_raw_v01.ipynb` | Kaggle (GPU) | (không) | `vlm_results.zip` (SenOCR-Vi, SenOCR-Zh, Qwen) |
 | 3 | `NB3_vote_review_v01.ipynb` | máy mình | `SECTION_ID` | `06_review/review.xlsx` để sửa tay |
 | 4 | `NB4_dong_hang_dich_am_v01.ipynb` | máy mình | `SECTION_ID` | file dóng hàng 3 cột + kiểm tra chéo bằng tool thầy |
-| 5 | `NB5_dong_goi_v01.ipynb` | máy mình | `SECTION_ID`, `OWNER` | `<SECTION_ID>_submit.zip` |
+| 5 | `NB5_dong_goi_v01.ipynb` | máy mình | `SECTION_ID`, `OWNER` (tùy chọn) | `<SECTION_ID>_submit.zip` |
 | 6 | `NB6_nhom_truong_v01.ipynb` | máy nhóm trưởng | (không) | thư mục nộp cả nhóm |
 
 Notebook nào cũng tự tìm `book_config.json` nên mở từ thư mục dự án hoặc thư mục con đều được. Đã có sách PDF thì đặt đúng đường dẫn ghi trong `book_config.json` (`book/3000 câu hoành phi câu đối Hán Nôm.pdf`; `book/` không nằm trong git).
@@ -141,7 +141,7 @@ Tool chỉ là kiểm tra chéo; kết quả ở `09_dich_am/` không gửi nhó
 
 ## 8. NB5 — đóng gói
 
-1. Cell 3: đặt `SECTION_ID` và `OWNER` (họ tên người phụ trách).
+1. Cell 3: đặt `SECTION_ID`. `OWNER` (họ tên người phụ trách) là **tùy chọn**: để trống vẫn đóng gói được. Tên chỉ dùng cho file phân công nội bộ của nhóm trưởng, **không** nằm trong bộ kết quả nộp giảng viên.
 2. **Đóng `review.xlsx`**, rồi Run All. Notebook xuất lại dóng hàng từ `review.xlsx` mới nhất, tạo Label/fileState PPOCRLabel, cảnh báo nếu phần chưa đủ trang hoặc còn `con_loi` (vẫn đóng gói được).
 3. Kết quả: `outputs/hoanh_phi_3000/<SECTION_ID>/<SECTION_ID>_submit.zip` gồm: `manifest.json`, `review.xlsx`, `07_dong_hang/` (TSV, XLSX, `pairs_with_keys.jsonl`, `validation_report.json`), `08_ppocrlabel/<model>/{Label.txt,fileState.txt}` (PaddleOCRV5, VietOCR, SenOCR-Vi, SenOCR-Zh, Qwen2.5-VL-7B, 03_ocr_Final), `images/` (ảnh trang jpg). **Không có** `09_dich_am/`.
 4. Gửi file zip cho nhóm trưởng.
@@ -157,9 +157,13 @@ Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom/
 ├── 01_nguon/       PDF sách
 ├── 02_ocr_tho/     <Model>/ (PaddleOCRV5, VietOCR, SenOCR-Vi, SenOCR-Zh, Qwen2.5-VL-7B)
 ├── 03_ocr_Final/   Label.txt, fileState.txt, ảnh trang
-├── 04_dong_hang/   ..._parallel.tsv, ..._parallel.xlsx (sheet DONG_HANG + THONG_KE)
+├── 04_dong_hang/   ..._parallel.tsv, ..._parallel.xlsx (sheet DONG_HANG + THONG_KE: phần, trang, số dòng, tình trạng)
 └── 05_bao_cao/     *_clean.txt, thong_ke.json
 ```
+
+Thư mục này là bộ kết quả nộp giảng viên; **không chứa tên thành viên**.
+
+4. NB6 ghi thêm `team_inbox/phan_cong.xlsx` (phần | người làm | file zip | trang | số dòng | tình trạng) — **chỉ cho nhóm trưởng** làm báo cáo nội bộ, không chép vào thư mục nộp.
 
 `team_inbox/` và thư mục nộp đều nằm trong `.gitignore`.
 
