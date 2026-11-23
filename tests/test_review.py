@@ -1,0 +1,112 @@
+import pytest
+from openpyxl import load_workbook
+
+from conftest import add_crop, make_project
+from hoanhphi_ocr import review
+from hoanhphi_ocr.review import COLS, read_review, write_review
+from hoanhphi_ocr.voting import vote_section
+
+H = {"paddle_han": "昔樹今花", "senocr_zh": "昔樹今花", "qwen": "昔樹今化"}
+V = {"qwen": "Tích thụ", "senocr_vi": "Tích thụ", "vietocr": "Tích thụ"}
+
+
+def setup(tmp_path):
+    p = make_project(tmp_path)
+    add_crop(p, 37, "p0037_i001", 1, "han", H)
+    add_crop(p, 37, "p0037_i001", 2, "phien_am", V)
+    add_crop(p, 37, "p0037_i002", 1, "han", H)
+    return p, vote_section(p)
+
+
+def edit(p, cells):
+    path = p.out / "06_review/review.xlsx"
+    wb = load_workbook(path)
+    ws = wb["REVIEW"]
+    col = {c.value: c.column for c in ws[1]}
+    for (row, name), val in cells.items():
+        ws.cell(row, col[name]).value = val
+    wb.save(path)
+
+
+def row_of(p, item):
+    return next(r for r in read_review(p, include_dropped=True) if r["item_id"] == item)
+
+
+def test_first_write_has_columns_and_images(tmp_path):
+    p, voted = setup(tmp_path)
+    res = write_review(p, voted)
+    ws = load_workbook(p.out / "06_review/review.xlsx")["REVIEW"]
+    assert [c.value for c in ws[1]] == COLS
+    assert res["n_rows"] == 2
+    r = row_of(p, "p0037_i001")
+    assert r["han_voted"] == "昔樹今花" and r["han_final"] == "昔樹今花" and r["pa_vietocr"] == "Tích thụ"
+    # openpyxl không nạp lại ảnh khi đọc; kiểm tra file zip
+    import zipfile
+    assert any(n.startswith("xl/media/") for n in zipfile.ZipFile(p.out / "06_review/review.xlsx").namelist())
+
+
+def test_rewrite_keeps_manual_edits(tmp_path):
+    p, voted = setup(tmp_path)
+    write_review(p, voted)
+    edit(p, {(2, "han_final"): "改過", (3, "drop"): "x"})
+    res = write_review(p, voted)
+    assert row_of(p, "p0037_i001")["han_final"] == "改過"
+    assert row_of(p, "p0037_i002")["drop"] == "x"
+    assert len(res["kept_edits"]) == 1 and res["n_drop"] == 1
+    assert [r["item_id"] for r in read_review(p)] == ["p0037_i001"]
+
+
+def test_rewrite_keeps_manual_edits_with_tool_columns(tmp_path):
+    p, voted = setup(tmp_path)
+    write_review(p, voted)
+    edit(p, {(2, "han_final"): "改過", (2, "phien_am_final"): "sửa"})
+    tool = {"p0037_i001": {"tinh_trang": "con_loi", "loi": "sai", "goi_y": "gợi ý"}}
+    write_review(p, voted, tool=tool)
+    r = row_of(p, "p0037_i001")
+    assert r["han_final"] == "改過" and r["phien_am_final"] == "sửa"
+    assert (r["tinh_trang_dich_am"], r["loi_dich_am"], r["goi_y_tool"]) == ("con_loi", "sai", "gợi ý")
+    ws = load_workbook(p.out / "06_review/review.xlsx")["REVIEW"]
+    col = {c.value: c.column for c in ws[1]}
+    assert ws.cell(2, col["tinh_trang_dich_am"]).fill.fgColor.rgb.endswith("F4CCCC")
+
+
+def test_tool_columns_kept_when_tool_none(tmp_path):
+    p, voted = setup(tmp_path)
+    write_review(p, voted, tool={"p0037_i001": {"tinh_trang": "con_loi", "loi": "sai", "goi_y": "g"}})
+    write_review(p, voted)
+    r = row_of(p, "p0037_i001")
+    assert (r["tinh_trang_dich_am"], r["loi_dich_am"], r["goi_y_tool"]) == ("con_loi", "sai", "g")
+
+
+def test_ghi_chu_sheet_preserved(tmp_path):
+    p, voted = setup(tmp_path)
+    write_review(p, voted)
+    path = p.out / "06_review/review.xlsx"
+    wb = load_workbook(path)
+    ws = wb["GHI_CHU_BAN_DICH"]
+    assert [c.value for c in ws[1]] == ["Tên tác phẩm", "Câu Hán", "Câu Việt", "Lỗi", "Đề xuất chỉnh sửa"]
+    ws.append(["Sách", "昔樹", "Cây xưa", "lỗi", "sửa"])
+    wb.save(path)
+    write_review(p, voted)
+    ws = load_workbook(path)["GHI_CHU_BAN_DICH"]
+    assert [c.value for c in ws[2]] == ["Sách", "昔樹", "Cây xưa", "lỗi", "sửa"]
+
+
+def test_nom_quoc_ngu_goes_to_phien_am(tmp_path):
+    p = make_project(tmp_path, section_id="cau_doi_nom")
+    add_crop(p, 61, "p0061_i001", 1, "nom", H)
+    add_crop(p, 61, "p0061_i001", 2, "viet", V)
+    write_review(p, vote_section(p))
+    r = row_of(p, "p0061_i001")
+    assert r["pa_qwen"] == "Tích thụ" and r["phien_am_final"] == "Tích thụ" and not r["viet_qwen"]
+
+
+def test_locked_file_message(tmp_path, monkeypatch):
+    p, voted = setup(tmp_path)
+    write_review(p, voted)
+
+    def boom(path):
+        raise RuntimeError(f"Không ghi được {path} vì file đang mở trong Excel.")
+    monkeypatch.setattr(review, "ensure_writable", boom)
+    with pytest.raises(RuntimeError, match="đang mở trong Excel"):
+        write_review(p, voted)
