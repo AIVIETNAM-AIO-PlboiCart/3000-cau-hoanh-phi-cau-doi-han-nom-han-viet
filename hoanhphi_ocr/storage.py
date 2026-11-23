@@ -37,3 +37,31 @@ def write_jsonl(path, rows):
     tmp = p.with_suffix(p.suffix + ".tmp")
     tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     os.replace(tmp, p)
+
+
+def read_jsonl(path):
+    p = Path(path)
+    if not p.exists():
+        return []
+    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def ensure_writable(path):
+    """Báo lỗi rõ ràng nếu file đang bị Excel khóa (gọi TRƯỚC khi làm gì khác với file)."""
+    p = Path(path)
+    if not p.exists():
+        return
+    try:
+        with p.open("r+b"):
+            pass
+    except PermissionError:
+        raise RuntimeError(f"Không ghi được {p} vì file đang mở trong Excel. "
+                           f"Hãy đóng file rồi chạy lại cell này.") from None
+
+
+def save_wb(wb, path):
+    try:
+        wb.save(path)
+    except PermissionError:
+        raise RuntimeError(f"Không ghi được {path} vì file đang mở trong Excel. "
+                           f"Hãy đóng file rồi chạy lại cell này.") from None
