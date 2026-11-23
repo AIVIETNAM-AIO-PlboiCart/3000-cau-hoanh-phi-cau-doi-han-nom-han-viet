@@ -56,3 +56,20 @@ def test_tsv_has_two_tabs_and_equals_xlsx(tmp_path):
     assert rep["ok"] and rep["n_rows"] == 3 and rep["n_items"] == 2
     assert check_tsv_xlsx(tsv, d / "Sach_test_hoanh_phi_parallel.xlsx")["ok"]
     assert "THONG_KE" in load_workbook(d / "Sach_test_hoanh_phi_parallel.xlsx").sheetnames
+
+
+def test_partial_mismatch_keeps_all_text():
+    rows, flags = split_item(R("a", "甲乙\n丙丁", "a, b c", "x;\ny."))
+    assert flags == ["split_mismatch"] and len(rows) == 1
+    assert rows[0]["viet"] == "x; y."
+
+
+def test_couplet_han_on_one_line_flagged():
+    rows, flags = split_item(R("a", "甲乙丙丁", "a;\nb.", "x"), "couplet")
+    assert flags == ["split_mismatch"] and len(rows) == 1
+    assert split_item(R("a", "甲乙丙丁", "a; b.", "x"), "hoanh_phi")[1] == []
+
+
+def test_empty_ve_after_clean_is_mismatch():
+    rows, flags = split_item(R("a", "甲乙\n[1]", "a;\nb.", "x;\ny."))
+    assert flags == ["split_mismatch"] and len(rows) == 1 and rows[0]["han"] == "甲乙"

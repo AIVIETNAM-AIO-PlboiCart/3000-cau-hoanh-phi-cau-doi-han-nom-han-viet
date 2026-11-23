@@ -7,7 +7,7 @@ from pathlib import Path
 from openpyxl import Workbook, load_workbook
 
 from .storage import read_jsonl, save_wb, write_json, write_jsonl, ensure_writable
-from .text import clean_cell, clean_lines
+from .text import clean_cell
 
 HEADER = ["Hán", "Phiên âm", "Dịch nghĩa"]
 
@@ -17,36 +17,50 @@ def _by_semicolon(text) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
+def _lines(text) -> list[str]:
+    out = []
+    for ln in str(text or "").split("\n"):
+        ln = ln.strip()
+        if ln and (not out or out[-1] != ln):
+            out.append(ln)
+    return out
+
+
 def _split_col(text, n):
-    """Trả (các phần, bị_lệch). Cột trống → n ô trống."""
+    """Trả các phần (đúng n) hoặc None nếu lệch. Cột trống → n ô trống."""
     text = str(text or "").strip()
     if not text:
-        return [""] * n, False
-    if n == 1:
-        return [" ".join(text.split())], False
-    for parts in (_by_semicolon(text), clean_lines(text)):
+        return [""] * n
+    for parts in (_by_semicolon(text), _lines(text)):
         if len(parts) == n:
-            return parts, False
-    return [" ".join(text.split())], True
+            return parts
+    return None
 
 
-def split_item(row: dict):
-    han = clean_lines(row.get("han_final"))
-    n = len(han)
-    if n == 0:
+def split_item(row: dict, profile: str = "hoanh_phi"):
+    han = [clean_cell(h, "han") for h in _lines(row.get("han_final"))]
+    if not han:
         return [], []
-    pa, bad_pa = _split_col(row.get("phien_am_final"), n)
-    vi, bad_vi = _split_col(row.get("viet_final"), n)
-    flags = []
-    if bad_pa or bad_vi:
-        flags.append("split_mismatch")
-        han = ["".join(han)]
-        n = 1
-    out = [{"item_id": row.get("item_id"), "ve": i + 1,
-            "han": clean_cell(h, "han"), "phien_am": clean_cell(pa[i], "viet"),
-            "viet": clean_cell(vi[i], "viet")} for i, h in enumerate(han)]
-    out = [o for o in out if o["han"]]
-    return out, flags
+    n = len(han)
+    pa_t, vi_t = row.get("phien_am_final"), row.get("viet_final")
+    mismatch = any(not h for h in han)
+    if n == 1:
+        if profile != "hoanh_phi":
+            mismatch = mismatch or len(_by_semicolon(pa_t)) >= 2 or len(_by_semicolon(vi_t)) >= 2
+        pa, vi = [" ".join(str(pa_t or "").split())], [" ".join(str(vi_t or "").split())]
+    else:
+        pa, vi = _split_col(pa_t, n), _split_col(vi_t, n)
+        if pa is None or vi is None:
+            mismatch = True
+        if mismatch:
+            han = ["".join(han)]
+            pa, vi = [" ".join(str(pa_t or "").split())], [" ".join(str(vi_t or "").split())]
+    if not han[0]:
+        return [], []
+    out = [{"item_id": row.get("item_id"), "ve": i + 1, "han": h,
+            "phien_am": clean_cell(pa[i], "viet"), "viet": clean_cell(vi[i], "viet")}
+           for i, h in enumerate(han)]
+    return out, (["split_mismatch"] if mismatch else [])
 
 
 def build_rows(project, review_rows):
@@ -54,7 +68,7 @@ def build_rows(project, review_rows):
     for r in review_rows:
         if str(r.get("drop") or "").strip():
             continue
-        ves, flags = split_item(r)
+        ves, flags = split_item(r, project.section.get("profile", "hoanh_phi"))
         if not ves:
             problems.append({"item_id": r.get("item_id"), "pages": r.get("pages"), "issue": "MISSING_HAN"})
             continue
