@@ -60,8 +60,8 @@ def vote_crop(project, crop) -> dict:
             info[m] = {"text": "", "flags": ["failed"]}
             continue
         raw = joiner.join(clean_lines(o.get("text", "")))
-        fl = _check_output(raw, kind)
-        if kind == "han" and re.search(r"[0-9０-９]", raw):
+        fl = _check_output(raw, None if region == "unknown" else kind)
+        if kind == "han" and region != "unknown" and re.search(r"[0-9０-９]", raw):
             fl.append("digit_in_han")
         if o.get("finish_reason") == "length":
             fl.append("truncated_by_max_tokens")
@@ -121,7 +121,7 @@ def _slot(region, profile):
     return "viet" if region == "viet" else "pending"
 
 
-def _unknown_targets(crops, profile):
+def _unknown_targets(crops, profile, votes):
     """Quyết định từng crop unknown điền vào vùng nào (theo thứ tự y), hoặc None nếu là vùng thừa."""
     key = lambda c: (c["page"], c["box"][1])
     known = sorted((c for c in crops if c["region"] != "unknown"), key=key)
@@ -135,6 +135,9 @@ def _unknown_targets(crops, profile):
         prev = _slot(before[-1]["region"], profile) if before else None
         nxt = _slot(after[0]["region"], profile) if after else None
         target = None
+        if not votes[u["crop_id"]]["voted"]:
+            out[u["crop_id"]] = None
+            continue
         if prev == "han" and nxt == "viet" and "phien_am" not in have and profile != "nom":
             target = "phien_am"
         elif not before and "han" not in have:
@@ -149,7 +152,7 @@ def _vote_item(project, item_id, crops):
     crops = sorted(crops, key=lambda c: (c["page"], crop_no(c)))
     profile = crops[0].get("profile") or project.section["profile"]
     votes = {c["crop_id"]: vote_crop(project, c) for c in crops}
-    targets = _unknown_targets(crops, profile)
+    targets = _unknown_targets(crops, profile, votes)
     pieces = {"han": [], "phien_am": [], "viet": []}
     names = {"han": "HÁN", "phien_am": "PHIÊN ÂM"}
     can_xem, flags, by_region = [], [], {}

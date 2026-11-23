@@ -133,3 +133,24 @@ def test_coverage(tmp_path):
 def test_strip_punct():
     assert strip_punct_han("昔樹，今花。□A") == "昔樹今花[MASK]"
     assert strip_punct_qn("Hiển kỳ,  quang. □ x") == "Hiển kỳ quang [MASK] x"
+
+
+def test_unknown_cjk_fills_missing_han(tmp_path):
+    p = make_project(tmp_path)
+    one(p, 37, "p0037_i001", 1, "unknown", "顯其光", box=(0, 0, 40, 20))
+    one(p, 37, "p0037_i001", 2, "phien_am", "Hiển kỳ quang", box=(0, 30, 40, 50))
+    one(p, 37, "p0037_i001", 3, "viet", "Tỏ rõ", box=(0, 60, 40, 80))
+    it = vote_section(p)[0]
+    assert it["han_voted"] == "顯其光"
+    assert any("HÁN" in s for s in it["can_xem"])
+
+
+def test_empty_unknown_ignored(tmp_path):
+    p = make_project(tmp_path)
+    one(p, 37, "p0037_i001", 1, "han", "昔樹今花", box=(0, 0, 40, 20))
+    one(p, 37, "p0037_i001", 2, "unknown", "", box=(0, 30, 40, 50))
+    one(p, 37, "p0037_i001", 3, "unknown", "Hiển kỳ", box=(0, 40, 40, 55))
+    one(p, 37, "p0037_i001", 4, "viet", "Tỏ rõ", box=(0, 60, 40, 80))
+    it = vote_section(p)[0]
+    assert it["phien_am_voted"] == "Hiển kỳ"
+    assert len([s for s in it["can_xem"] if "đoán" in s]) == 1
