@@ -1,177 +1,180 @@
-# OCR raw — 3000 hoành phi, câu đối Hán Nôm
+# Dóng hàng Hán–Việt: 3000 câu hoành phi, câu đối Hán Nôm
 
-Mở **`NB1_layout_local_raw_v01.ipynb`**, chọn kernel Python 3.10 và chạy các cell theo thứ tự.
-Notebook lấy ảnh trang, tìm dòng, tạo crop Hán/Nôm và Quốc ngữ, chạy Paddle/VietOCR,
-rồi tạo ZIP công việc cho `NB2_kaggle_raw_v01.ipynb` trên Kaggle. Chưa thực hiện voting hay dóng hàng cuối cùng.
+Mỗi thành viên phụ trách **một hoặc vài phần** của sách (xem mục 3). Mỗi phần chạy qua 5 notebook, rồi gửi **1 file zip** cho nhóm trưởng; nhóm trưởng gộp bằng NB6.
 
-## Môi trường
+```
+ máy mình                 Kaggle               máy mình                                                  nhóm trưởng
+NB1 ── zip crop ──▶ NB2 ── vlm_results.zip ──▶ NB1 (nhập) ──▶ NB3 ──▶ NB4 ⇄ (sửa review.xlsx) ──▶ NB5 ── <phần>_submit.zip ──▶ NB6
+```
 
-Môi trường Python 3.10 nằm riêng tại `D:\NLP_3000_cau\.venv`. Thư viện, kernel và cache của dự án được cài/lưu trong thư mục này và `.cache/` của dự án.
+| Bước | Notebook | Chạy ở đâu | Cần đặt | Kết quả |
+|---|---|---|---|---|
+| 1 | `NB1_layout_local_raw_v01.ipynb` | máy mình | `SECTION_ID`, `PAGES` | crop + OCR local (Paddle, VietOCR) + zip cho Kaggle |
+| 2 | `NB2_kaggle_raw_v01.ipynb` | Kaggle (GPU) | (không) | `vlm_results.zip` (SenOCR-Vi, SenOCR-Zh, Qwen) |
+| 3 | `NB3_vote_review_v01.ipynb` | máy mình | `SECTION_ID` | `06_review/review.xlsx` để sửa tay |
+| 4 | `NB4_dong_hang_dich_am_v01.ipynb` | máy mình | `SECTION_ID` | file dóng hàng 3 cột + kiểm tra chéo bằng tool thầy |
+| 5 | `NB5_dong_goi_v01.ipynb` | máy mình | `SECTION_ID`, `OWNER` | `<SECTION_ID>_submit.zip` |
+| 6 | `NB6_nhom_truong_v01.ipynb` | máy nhóm trưởng | (không) | thư mục nộp cả nhóm |
 
-Môi trường đã được cài đặt. Mở Jupyter trực tiếp bằng PowerShell:
+Notebook nào cũng tự tìm `book_config.json` nên mở từ thư mục dự án hoặc thư mục con đều được. Đã có sách PDF thì đặt đúng đường dẫn ghi trong `book_config.json` (`book/3000 câu hoành phi câu đối Hán Nôm.pdf`; `book/` không nằm trong git).
+
+---
+
+## 1. Môi trường
+
+Dùng **conda env `nlp310` (Python 3.10)**. Máy của chủ dự án đã có sẵn tại `C:\Users\ACER\anaconda3\envs\nlp310`; chỉ cần mở Jupyter:
 
 ```powershell
-cd D:\NLP_3000_cau
-.\.venv\Scripts\python.exe -m jupyter notebook
+conda activate nlp310
+cd D:\NLP_3000CauHoanhPhiCauDoiHanNom
+jupyter notebook
 ```
 
-Trong danh sách file của Jupyter, chọn `NB1_layout_local_raw_v01.ipynb` để chạy local.
+Trong Jupyter chọn kernel **Python 3 (nlp310)**. Mỗi notebook sẽ in cảnh báo nếu kernel không phải Python 3.10.
 
-Chọn kernel **NLP 3000 cau (.venv)**. Cell đầu NB01 kiểm tra kernel thực sự dùng `.venv` của dự án; chọn nhầm môi trường sẽ dừng với hướng dẫn.
-Kernel được đăng ký trong `.venv/share/jupyter/kernels/`, không cần đăng ký vào thư mục user.
-Không cần activate môi trường bằng tay. `requirements.txt` là file thư viện duy nhất, ghim phiên bản cho môi trường local Windows 64-bit, Python 3.10 và PyTorch CPU.
-
-**Thành viên cài trên máy mới:** cài Python 3.10 64-bit, mở PowerShell tại thư mục dự án rồi chạy:
+**Máy mới** (Anaconda Prompt, tại thư mục dự án):
 
 ```powershell
-py -3.10 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m ipykernel install --sys-prefix --name nlp-3000-cau --display-name "NLP 3000 cau (.venv)"
-.\.venv\Scripts\python.exe -m jupyter notebook
+conda create -n nlp310 python=3.10 -y
+conda activate nlp310
+pip install -r requirements.txt
+python -m ipykernel install --user --name nlp310 --display-name "Python 3 (nlp310)"
+jupyter notebook
 ```
 
-Tất cả thư viện local, gồm PaddleOCR, VietOCR và PyTorch CPU, được cài từ file này.
-NB02 chạy trên Kaggle và có cell cài thư viện riêng phù hợp môi trường GPU của Kaggle.
+`requirements.txt` là file thư viện duy nhất (Windows 64-bit, PyTorch CPU; gồm PaddleOCR, VietOCR, `openpyxl`, `rapidfuzz`, `XlsxWriter`). NB2 chạy trên Kaggle và tự cài thư viện GPU của nó. Model/weights tải lần đầu cần Internet và được lưu ở `.cache/` (không chép vào zip). `pytest` không bắt buộc, chỉ người phát triển mới cần (`pip install pytest` rồi `python -m pytest tests -q`).
 
-Cell cài đặt trong notebook mặc định tắt. Model/config lần đầu có thể cần Internet.
-Không chép môi trường, cache hoặc weights vào gói bàn giao OCR.
+## 2. Tool của thầy (dùng ở NB4)
 
-## Cấu hình quan trọng
-
-`book_config.json` khai báo nguồn PDF, các phần theo số trang PDF (1-based), output và model.
-Đã đối chiếu ranh giới các phần và bỏ trang chỉ có tiêu đề/ảnh minh họa tại ranh giới. `excluded_pages` ghi các trang bị loại. Các trang bên trong vẫn cần kiểm tra debug.
-
-Ví dụ cấu hình lượt chạy trong notebook:
-
-```python
-SECTION_ID = None
-PAGES = [37, 112, 113]
-DETECTOR = "paddle"
-LATIN_ROLE_POLICY = "typography"
-OVERWRITE = False
-RUN_LOCAL_OCR = True
-PADDLE_MODEL_CACHE = str(ROOT / ".cache" / "paddlex")
+```powershell
+git clone https://github.com/VongHaiYen11/SN-QN-alignment.git tools/SN-QN-alignment
 ```
 
-Notebook chỉ dùng cache trong dự án; không dò tìm môi trường hoặc cache ở thư mục dự án khác.
-VietOCR dùng `vgg_transformer`, tải YAML/weights vào `.cache/vietocr/`; có thể đặt `VIETOCR_WEIGHTS` trỏ `.pth` có sẵn.
+Giải nén `dict.zip` của tool vào `tools/SN-QN-alignment/dict/` sao cho có đủ 2 file:
 
-## Phân vùng và ảnh debug
+- `QuocNgu_SinoNom_TongHop3.csv`
+- `SinoNom_Similar_Dic_v2.csv`
 
-- `paddle`: PP-OCRv5 mobile detector + hai bộ nhận dạng Hán/Latin trên toàn trang để xác định sơ bộ loại dòng. Ngưỡng nhận dạng bằng 0 để giữ cả dòng khó; nhãn script là heuristic.
-- `geometry`: preview hình học không cần model. Crop có nhãn provisional, mặc định bị chặn OCR chính thức và ZIP Kaggle.
-- `typography` (mặc định): đo độ nghiêng nét chữ trên ảnh dòng Quốc ngữ, ưu tiên phiên âm in nghiêng và dịch nghĩa chữ đứng. Kiểm tra thứ tự nghiêng -> đứng trong mỗi mục; vùng không rõ hoặc thứ tự bất thường vẫn `quoc_ngu_pending`. Đây là heuristic, cần xem debug, chưa phải ground truth. Không dựa vào metadata font của PDF scan.
-- `conservative`: giữ các dòng phiên âm và dịch trong cùng crop `quoc_ngu_pending`. Toàn bộ chữ vẫn được OCR và giữ nguyên xuống dòng.
-- `heuristic`: tách dự kiến phiên âm/dịch theo số dòng/khoảng cách. Nhãn cần được kiểm tra; không phải ground truth.
-- Phần Nôm: nguyên văn có nhãn `nom`, bản đọc Quốc ngữ lưu dưới `viet` với cờ `nom_reading_quoc_ngu`; không tạo phiên âm Hán–Việt giả.
-- Các phần nối qua trang dùng chung `item_id` của trang bắt đầu mục. `continuation_of` lưu mã mục được nối; `continuation_status=inferred` và flag `continuation_needs_review` nhắc kiểm tra suy luận bố cục. OCR vẫn chạy riêng từng crop.
-- Không lọc watermark bằng ngưỡng làm trắng của sách cũ. Không loại dòng trùng liên tiếp vì có thể là lặp hợp lệ.
-- Nếu thấy đường kẻ chú thích cuối trang, giữ phần bên dưới thành crop `auxiliary_candidate` riêng; không để chú thích làm đổi trạng thái mục chính nối trang. Đây là gợi ý cần xem ảnh, không tự loại nội dung.
+Cell 1 của NB4 (`check_tool`) báo còn thiếu gì. Cả thư mục `tools/SN-QN-alignment/` đã nằm trong `.gitignore`.
 
-Mở `02_layout/debug/page_XXXX.png` và `02_layout/regions/page_XXXX.json`.
-File JSON chứa mã dòng, tọa độ trên ảnh gốc, giả thuyết OCR và các vùng đã tạo.
-Sửa trong `02_layout/overrides.json` (notebook có cell và ví dụ):
+## 3. Chia việc theo phần
 
-```json
-{
-  "pages": {
-    "59": {"skip": true, "reason": "Ảnh minh họa"},
-    "37": {"line_scripts": {"l001": "cjk"}, "ignore_lines": []}
-  }
-}
+`book_config.json` khai báo các phần (trang là **số trang PDF, 1-based**, không phải số in trên giấy):
+
+| `SECTION_ID` | Trang PDF | Loại (`profile`) |
+|---|---|---|
+| `hoanh_phi` | 37–58 | `hoanh_phi` |
+| `cau_doi_nom` | 61–110 | `nom` |
+| `cau_doi_han_tet` | 112–144 | `couplet` |
+| `cau_doi_han_phong_canh` | 146–239 | `couplet` |
+| `cau_doi_han_tu_duong` | 241–430 | `couplet` |
+| `cau_doi_han_chuc_mung` | 431–702 | `couplet` |
+
+Mỗi người đặt `SECTION_ID` của mình ở NB1–NB5. Nhận phần nào là làm trọn phần đó. Kết quả nằm riêng ở `outputs/hoanh_phi_3000/<SECTION_ID>/`:
+
+```
+outputs/hoanh_phi_3000/<SECTION_ID>/
+├── 01_images/       ảnh trang (png + json)
+├── 02_layout/       dòng, vùng, ảnh debug, overrides.json (sửa khung tay)
+├── 03_crops/        ảnh crop từng vùng Hán / phiên âm / dịch nghĩa
+├── 04_ocr_raw/      OCR thô theo model: paddle_han, vietocr, senocr_vi, senocr_zh, qwen (_stale/ = kết quả cũ bị thay)
+├── 05_voted/        voted.jsonl, coverage_report.json (kết quả bầu chọn)
+├── 06_review/       review.xlsx (file để sửa tay), _autofill.json, bản sao lưu
+├── 07_dong_hang/    TSV + XLSX 3 cột (Hán | Phiên âm | Dịch nghĩa), validation_report.json
+├── 08_ppocrlabel/   Label.txt + fileState.txt cho từng model và bản Final (03_ocr_Final)
+├── 09_dich_am/      kết quả tool thầy (chỉ để kiểm tra, KHÔNG gửi nhóm trưởng)
+├── reports/         coverage.json, crops.csv, kaggle_import.json
+├── kaggle_upload/   zip crop gửi lên Kaggle
+└── <SECTION_ID>_submit.zip   (sau NB5)
 ```
 
-Có thể thay toàn bộ `regions` bằng các khung thủ công. Dòng chưa được phủ sẽ được giữ thành crop unknown.
-Overrides dùng tọa độ ảnh gốc, không dùng tọa độ ảnh debug đã thu nhỏ.
-Không có bước tự động chứng minh đã phát hiện hết chữ trong ảnh: ảnh debug cần kiểm tra, nhất là ảnh, chú thích, chữ mờ và vế dài.
+`outputs/` không nằm trong git.
 
-Tên ảnh và JSON raw bắt đầu bằng `item_id`, sau đó là trang chứa crop, số crop và loại nội dung:
+**Cách đếm chỉ tiêu:** một dòng trong file nộp = **một vế** (một hàng chữ Hán/Nôm). Hoành phi = 1 dòng; câu đối = 2 dòng. Chỉ tiêu mỗi thành viên: **2000 dòng**.
 
-```text
-p0037_i007__p0037_r019_han.png
-p0037_i007__p0037_r020_phien_am.png
-p0037_i007__p0038_r001_viet.png
+## 4. NB1 — layout, crop, OCR local
+
+1. Cell 5: đặt `SECTION_ID` (bắt buộc) và `PAGES` (ví dụ `range(37, 59)`; `range(a, b)` chạy tới b−1). Trang ngoài phần bị từ chối.
+2. Chạy lần lượt: cell `prepare` (mục 2, tạo crop) → xem ảnh debug (mục 3, xanh lá = Hán/Nôm, tím = phiên âm, cam = Việt chưa rõ, đỏ = unknown) → OCR local (mục 5, `run_local`) → báo cáo + zip Kaggle (mục 6, `make_kaggle_zip`).
+3. Sai khung thì sửa ở mục 4 (`OVERRIDE_UPDATES`) rồi chạy lại cell layout.
+4. `OVERWRITE=False` nên chạy lại chỉ OCR crop còn thiếu; kết quả hợp lệ được giữ.
+
+## 5. NB2 — Kaggle
+
+1. Import NB2 vào Kaggle, Add Input là dataset chứa zip crop của NB1 (`kaggle_upload/`), bật GPU + Internet.
+2. Cell cấu hình: `DRY_RUN=False`; chạy thử thì đặt `MAX_JOBS_PER_MODEL = 2`, sau đó `None`.
+3. Run All, tải `vlm_results.zip`.
+4. Quay lại NB1, cell **mục 7** (cuối): điền `KAGGLE_RESULTS_ZIP` rồi chạy (`import_kaggle_results`); hàm kiểm tra đúng sách/hash trước khi nhập, không ghi đè kết quả đã `done`.
+
+## 6. NB3 — bầu chọn và `review.xlsx`
+
+Đặt `SECTION_ID`, chạy lần lượt: độ phủ (`coverage`, xem còn crop nào thiếu OCR) → `vote_section` → `write_review`. Mở `06_review/review.xlsx` (sheet `REVIEW`).
+
+**Quy tắc sửa:**
+
+- Chỉ sửa 4 cột: `han_final`, `phien_am_final`, `viet_final`, `drop`. Ô **vàng** là ô sửa được; các cột khác bị ghi đè khi chạy lại.
+- Ô **cam** ở cột `can_xem`: lọc cột này, xem các mục này **trước**, đối chiếu với ảnh `img_*`.
+- `drop`: gõ `x` để loại cả mục (ảnh rác, số trang…).
+- **Câu đối:** `han_final` mỗi vế một dòng (2 dòng trong ô); `phien_am_final` và `viet_final` ngăn 2 vế bằng dấu `;`.
+- **Phần Nôm (`cau_doi_nom`):** bản đọc Quốc ngữ ghi vào `phien_am_final`; `viet_final` để trống.
+- Sheet `GHI_CHU_BAN_DICH`: ghi chú lỗi bản dịch, được giữ qua các lần chạy.
+- Sửa tay **không mất** khi chạy lại NB3/NB4 (tự điền lại, có bản sao lưu trong `06_review/`). **Đóng Excel trước khi chạy**; nếu file đang mở, notebook báo lỗi và không ghi đè.
+
+## 7. NB4 — dóng hàng và kiểm tra dịch âm
+
+Cell 1 kiểm tra tool thầy (mục 2). Các cell tiếp: `read_review` + `build_rows` (tách vế) → `write_parallel` (ghi `07_dong_hang/`, in `ok`, `n_rows`…) → `run_tool` + `annotate` → `write_review(..., tool=tool)` ghi kết quả vào 3 cột của `review.xlsx`:
+
+- `tinh_trang_dich_am`: `khop` / `con_loi` / `bo_qua`
+- `loi_dich_am`: chữ nào lệch (vế, vị trí chữ)
+- `goi_y_tool`: chữ tool **đề xuất**, chỉ để tham khảo, **không bao giờ tự chép** vào `*_final`.
+
+Tool chỉ là kiểm tra chéo; kết quả ở `09_dich_am/` không gửi nhóm trưởng.
+
+**Vòng lặp:** lọc `tinh_trang_dich_am = con_loi` → so với ảnh → sửa `*_final` → **đóng Excel** → chạy lại NB4 **từ cell 2**. Dòng "Lần trước N mục còn lệch, lần này M." cho biết số lỗi giảm chưa.
+
+| tinh_trang_dich_am | loi_dich_am | Bạn thấy trong ảnh | Việc cần làm |
+|---|---|---|---|
+| `khop` | (trống) | — | Không làm gì. |
+| `con_loi` | vế 1, chữ 2: 鞏≠cùng | ảnh là 共 | OCR sai → sửa `han_final` thành 共. |
+| `con_loi` | vế 1, chữ 1: 萱≠Huyền | ảnh in "Huyên" | Phiên âm OCR sai → sửa `phien_am_final`. |
+| `con_loi` | vế 1, chữ 3: 不≠hất | sách in đúng như vậy (dị thể / từ điển tool thiếu) | Giữ nguyên; tool chỉ là kiểm tra chéo. |
+
+## 8. NB5 — đóng gói
+
+1. Cell 3: đặt `SECTION_ID` và `OWNER` (họ tên người phụ trách).
+2. **Đóng `review.xlsx`**, rồi Run All. Notebook xuất lại dóng hàng từ `review.xlsx` mới nhất, tạo Label/fileState PPOCRLabel, cảnh báo nếu phần chưa đủ trang hoặc còn `con_loi` (vẫn đóng gói được).
+3. Kết quả: `outputs/hoanh_phi_3000/<SECTION_ID>/<SECTION_ID>_submit.zip` gồm: `manifest.json`, `review.xlsx`, `07_dong_hang/` (TSV, XLSX, `pairs_with_keys.jsonl`, `validation_report.json`), `08_ppocrlabel/<model>/{Label.txt,fileState.txt}` (PaddleOCRV5, VietOCR, SenOCR-Vi, SenOCR-Zh, Qwen2.5-VL-7B, 03_ocr_Final), `images/` (ảnh trang jpg). **Không có** `09_dich_am/`.
+4. Gửi file zip cho nhóm trưởng.
+
+## 9. NB6 — nhóm trưởng gộp
+
+1. Chép các `<SECTION_ID>_submit.zip` vào `team_inbox/`.
+2. Chạy NB6 (chỉnh `N_MEMBERS`, `COPY_IMAGES` = `"all"` / `"final"` / `"none"` nếu cần). Gói `validation_ok` sai bị bỏ; hai gói cùng phần lấy gói mới hơn; thứ tự phần theo `book_config.json`.
+3. Kết quả ở `Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom/`:
+
+```
+Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom/
+├── 01_nguon/       PDF sách
+├── 02_ocr_tho/     <Model>/ (PaddleOCRV5, VietOCR, SenOCR-Vi, SenOCR-Zh, Qwen2.5-VL-7B)
+├── 03_ocr_Final/   Label.txt, fileState.txt, ảnh trang
+├── 04_dong_hang/   ..._parallel.tsv, ..._parallel.xlsx (sheet DONG_HANG + THONG_KE)
+└── 05_bao_cao/     *_clean.txt, thong_ke.json
 ```
 
-Ba file trên cùng mục `p0037_i007`, dù phần dịch ở trang 38. JSON OCR của từng model dùng cùng tên gốc với đuôi `.json`.
-`page_item_id` lưu mã cục bộ theo trang để truy vết. `item_id` là mã dùng để gom mục và dóng hàng.
+`team_inbox/` và thư mục nộp đều nằm trong `.gitignore`.
 
-Nếu nối trang bị đoán sai, sửa `02_layout/overrides.json`, rồi chạy lại cell layout từ trang sửa đến các trang sau đã chuẩn bị:
+## 10. Việc cần làm ngay cho hoành phi
 
-```json
-{"pages": {"38": {"continuation": false}}}
-```
+16 crop ở **trang 44** chưa có OCR vì layout đã đổi (OCR cũ giữ ở `04_ocr_raw/_stale/`): 5 crop Hán (`r007, r010, r013, r016, r019`) và 11 crop Quốc ngữ (`r005, r006, r008, r009, r011, r012, r014, r015, r017, r018, r020`).
 
-`false` mở mục mới ở đầu trang. Để chỉ định mục tiếp nối, dùng `"continuation": "p0037_i007"`.
-Với `regions` thủ công, đặt cùng `item_id` cho các phần thuộc một mục; trạng thái mục cuối vẫn được truyền sang trang kế tiếp.
+1. **NB1** với `SECTION_ID = "hoanh_phi"`, `PAGES = range(37, 59)`: chạy cell OCR local (mục 5; chỉ chạy crop còn thiếu), rồi cell báo cáo + `make_kaggle_zip` (mục 6) để tạo zip các job còn thiếu.
+2. **NB2** trên Kaggle với zip đó, tải `vlm_results.zip`.
+3. **NB1 mục 7**: điền `KAGGLE_RESULTS_ZIP`, chạy nhập kết quả.
+4. Chạy lại **NB3 → NB4 → NB5** (sửa tay đã có được giữ nguyên).
 
-## Raw local và chạy tiếp
+## 11. Gỡ lỗi nhanh
 
-- `paddle_han`: `PP-OCRv5_mobile_rec`, vùng Hán/Nôm/unknown.
-- `vietocr`: `vgg_transformer`, vùng phiên âm/Việt/Quốc ngữ chưa rõ/unknown.
-- Mỗi crop/model tạo một JSON trong `04_ocr_raw/<model>/`.
-- `text_raw` giữ đầu ra model, xuống dòng; `text` là bản sao phục vụ giao tiếp, không phải bản sửa.
-- JSON có tọa độ, hash ảnh, model, identity, trạng thái và lỗi/thời gian.
-- `done` là có kết quả, không bảo đảm chính xác. `needs_review` dùng cho đầu ra rỗng/ký tự lỗi. `failed` ghi lỗi thực thi.
-- Chạy tiếp bỏ qua raw đúng hash/config và có `done`. Crop/model thay đổi làm kết quả cũ hết hiệu lực, bản cũ giữ trong `_stale/`.
-- Sau 3 lỗi liên tiếp của một model, dừng model đó, giữ kết quả đã chạy; báo cáo vẫn thể hiện các job còn thiếu.
-- Chuẩn bị các trang theo thứ tự từ đầu phần hoặc từ nơi đã có layout trang trước. Nếu thiếu trang trước, báo cáo có `missing_previous_pages`; OCR và ZIP sẽ yêu cầu bổ sung ngữ cảnh để tránh xuất mã mục chưa xác định. Nếu state trang trước đổi, `context_changed_pages` yêu cầu chạy lại layout trang sau.
-
-## ZIP cho Kaggle
-
-ZIP có `manifest.json`, `crops.jsonl` và `crops/*.png`, dùng schema **`crop-jobs-v1`**.
-**Dùng `NB2_kaggle_raw_v01.ipynb` của dự án này. NB2 v08 của Châu bản không đọc được ZIP này.**
-
-Model giữ nguyên:
-
-| Model | Vùng |
-|---|---|
-| `VietAlphaLabs/SenOCR-Zh` | Hán/Nôm; unknown để đối chiếu |
-| `VietAlphaLabs/SenOCR-Vi` | Phiên âm, Việt, Quốc ngữ chưa rõ; unknown |
-| `Qwen/Qwen2.5-VL-7B-Instruct` | Tất cả vùng |
-
-NB02 giữ `identity`, `crop_sha256`, `model`, `crop_id`, `item_id` và thông tin nối trang trong từng kết quả `<model>/<crop_id>.json`.
-ZIP mới có `crop_naming=item-id-v1`; cần dùng NB02 cập nhật cùng phiên bản với NB01. Identity ràng buộc cả `crop_id` và `item_id`.
-`status=done` chỉ dùng khi không bị truncate/lỗi; hết giới hạn token được tăng ngân sách và thử lại, chưa đủ thì giữ `truncated`.
-Model commit thực tế (khi thư viện cung cấp), phiên bản thư viện, prompt và cấu hình suy luận được lưu để truy vết.
-
-## Chạy NB02 trên Kaggle
-
-1. Tạo dataset từ ZIP do NB01 xuất. Import `NB2_kaggle_raw_v01.ipynb` vào notebook Kaggle.
-2. Add Input dataset crop, bật **GPU + Internet**. Notebook tự chứa runtime, không cần upload `hoanhphi_ocr/`.
-3. Giữ `DRY_RUN=False`. Có thể đặt `MAX_JOBS_PER_MODEL=2` để chạy mẫu trước, sau đó `None` để chạy tiếp.
-4. Run All. Nếu có yêu cầu restart sau khi cài Transformers, Restart kernel rồi Run All lại.
-5. Tải `vlm_results.zip` từ Output/FileLink. Checkpoint được cập nhật mỗi 10 crop và sau mỗi model.
-
-Nếu input có nhiều gói NB01, notebook in các đường dẫn và yêu cầu điền `BUNDLE_PATH`; không tự chọn gói đầu tiên.
-Có thể dùng T4 x2 như pipeline cũ, nhưng các model chạy **lần lượt trên GPU 0**, không sử dụng tổng VRAM hai GPU.
-SenOCR giữ cách chạy FP16/cache và fallback FP32 từ pipeline nhóm. Chất lượng FP16 trên sách này cần kiểm tra thực tế.
-Giao diện suy luận được đối chiếu với [SenOCR-Vi](https://huggingface.co/VietAlphaLabs/SenOCR-Vi),
-[SenOCR-Zh](https://huggingface.co/VietAlphaLabs/SenOCR-Zh), [Qwen](https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct).
-
-**Chạy tiếp:** Add Input thêm dataset chứa `vlm_results.zip` cũ, hoặc thư mục raw đã giải nén.
-Chỉ raw done khớp nguồn, ảnh, identity, cấu hình và phiên bản thư viện được dùng lại. Failed/truncated/needs_review sẽ được thử lại.
-Notebook lưu mỗi crop ngay; nếu dừng tương tác bằng interrupt, vẫn cố đóng gói. Kernel bị kill/reset đột ngột chỉ còn ZIP checkpoint gần nhất.
-Nếu cần giữ checkpoint qua phiên, tải ZIP hoặc lưu Output thành dataset trước khi tắt phiên.
-
-**Nhập về NB01:** dùng cell cuối mới thêm trong NB01, hoặc:
-
-```python
-from hoanhphi_ocr import import_kaggle_results
-import_kaggle_results(project, r"D:\Downloads\vlm_results.zip")
-```
-
-Hàm kiểm tra nguồn, ảnh và identity; từ chối kết quả lẫn sách/crop cũ, không ghi đè raw done hiện có mặc định.
-Có thể chép gộp thủ công ba thư mục model vào `04_ocr_raw/`, nhưng dùng hàm nhập sẽ kiểm tra thêm trạng thái và hash ảnh hiện tại.
-
-**Dry run trên CPU:** đặt `DRY_RUN=True` để kiểm tra ZIP, routing và checkpoint mà không tải model hoặc tạo raw giả.
-Đây không phải phép đo chất lượng/suy luận GPU.
-
-## Thành phần cần giữ
-
-- Hai notebook: chạy OCR local và Kaggle.
-- `hoanhphi_ocr/`: module NB01 sử dụng; NB02 đã nhúng code để chạy độc lập.
-- `book_config.json`, `requirements.txt` và README.
-- `book/`, `docs/`: sách nguồn và guideline.
-- `.venv/`, `.cache/`, `outputs/`: môi trường, model và kết quả OCR.
+- "Mở notebook từ thư mục có book_config.json": mở Jupyter từ thư mục dự án.
+- File Excel đang mở → đóng Excel rồi chạy lại cell.
+- NB4 báo thiếu tool: làm theo mục 2.
+- Sửa khung tay: `02_layout/overrides.json` (xem NB1 mục 4). Tọa độ theo ảnh gốc, không theo ảnh debug thu nhỏ.
