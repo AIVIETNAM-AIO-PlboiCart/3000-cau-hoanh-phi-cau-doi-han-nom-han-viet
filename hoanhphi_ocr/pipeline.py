@@ -41,7 +41,7 @@ PROMPTS = {
 
 
 class Project:
-    def __init__(self, root, config_file="book_config.json", settings=None):
+    def __init__(self, root, section_id, config_file="book_config.json", settings=None):
         self.root=Path(root).resolve()
         self.config=read_json(self.root/config_file)
         if self.config is None: raise FileNotFoundError(self.root/config_file)
@@ -49,8 +49,14 @@ class Project:
         self.config.update(settings or {})
         self.pdf=(self.root/self.config["pdf"]).resolve()
         if not self.pdf.is_file(): raise FileNotFoundError(self.pdf)
-        self.out=(self.root/self.config["output_root"]).resolve()
-        if not self.out.is_relative_to(self.root): raise ValueError("output_root phải nằm trong project")
+        if section_id not in self.config["sections"]:
+            raise ValueError(f"Phần '{section_id}' không có trong {config_file}: {list(self.config['sections'])}")
+        self.section_id=section_id
+        self.section=self.config["sections"][section_id]
+        self.book_name=self.config.get("book_name",self.config["book_id"])
+        base=(self.root/self.config["output_root"]).resolve()
+        if not base.is_relative_to(self.root): raise ValueError("output_root phải nằm trong project")
+        self.out=base/section_id
         for d in ("01_images","02_layout/lines","02_layout/regions","02_layout/debug","02_layout/state",
                   "03_crops","04_ocr_raw","kaggle_upload","reports"):
             (self.out/d).mkdir(parents=True,exist_ok=True)
@@ -59,7 +65,7 @@ class Project:
         self.source_hash=file_hash(self.pdf)
         self.engines=LocalEngines(self.root,self.config)
 
-    def section(self,page):
+    def section_of(self,page):
         for name,sec in self.config["sections"].items():
             if sec["pages"][0] <= page <= sec["pages"][1]: return name,sec
         raise ValueError(f"Trang {page} ngoài các phần nội dung; thêm section trong book_config.json nếu cần")
@@ -90,7 +96,7 @@ def _check_item_context(project,crops):
     """Không OCR/đóng gói bằng mã mục thiếu hoặc hết hiệu lực do trang trước đổi."""
     for page in sorted({c["page"] for c in crops}):
         record=read_json(project.layout_path(page),{})
-        section,sec=project.section(page)
+        section,sec=project.section_of(page)
         if record.get("version")!=LAYOUT_VERSION:
             raise ValueError(f"Chạy prepare lại trang {page} để cập nhật item_id/tên file")
         previous=_previous_record(project,page,section)
@@ -114,8 +120,9 @@ def prepare(project, pages, section_id=None, detector="paddle", overwrite=False)
     overrides=read_json(project.overrides_path,{"pages":{}}).get("pages",{})
     results=[]
     for page in pages:
-        section,sec=project.section(page)
-        if section_id and section!=section_id: raise ValueError(f"Trang {page} thuộc {section}, không phải {section_id}")
+        section,sec=project.section_of(page)
+        if section!=project.section_id: raise ValueError(f"Trang {page} thuộc {section}, không phải phần {project.section_id} của project")
+        if section_id and section_id!=project.section_id: raise ValueError(f"section_id={section_id} khác phần của project ({project.section_id})")
         user=overrides.get(str(page),{})
         reason=project.config.get("excluded_pages",{}).get(str(page))
         if reason: user={**user,"skip":True,"reason":reason}
@@ -327,9 +334,9 @@ def make_kaggle_zip(project,pages=None,allow_geometry=False):
         print("Không có crop cần chạy Kaggle."); return None
     ids={j["crop_id"] for j in jobs}; selected_crops=[c for c in crops if c["crop_id"] in ids]
     pages=sorted({c["page"] for c in selected_crops})
-    target=project.out/f"kaggle_upload/crops_hoanhphi_p{pages[0]:04d}-{pages[-1]:04d}.zip"
-    manifest={"schema_version":"crop-jobs-v1","crop_naming":"item-id-v1","book_id":project.config["book_id"],"source_sha256":project.source_hash,
-              "created":time.strftime("%Y-%m-%dT%H:%M:%S%z"),"models":HF_IDS,
+    target=project.out/f"kaggle_upload/crops_{project.section_id}_p{pages[0]:04d}-{pages[-1]:04d}.zip"
+    manifest={"schema_version":"crop-jobs-v1","crop_naming":"item-id-v1","book_id":project.config["book_id"],"section_id":project.section_id,
+              "source_sha256":project.source_hash,"created":time.strftime("%Y-%m-%dT%H:%M:%S%z"),"models":HF_IDS,
               "result_path_template":"<model>/<crop_id>.json","jobs":jobs,
               "note":"Dùng NB2 mới hỗ trợ crop-jobs-v1. NB2 Châu bản v08 chưa đọc được schema ba vùng này."}
     temp=target.with_suffix(".zip.tmp")

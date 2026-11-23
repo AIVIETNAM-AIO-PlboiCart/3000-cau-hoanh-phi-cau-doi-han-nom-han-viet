@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0",
   "book_id": "hoanh_phi_3000",
+  "book_name": "Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom",
   "pdf": "book/3000 câu hoành phi câu đối Hán Nôm.pdf",
   "output_root": "outputs/hoanh_phi_3000",
   "sections": {
