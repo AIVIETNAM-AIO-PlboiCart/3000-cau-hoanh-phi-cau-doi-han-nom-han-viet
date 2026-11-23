@@ -7,6 +7,14 @@ from PIL import Image
 STYLE_VERSION = "stroke-slant-v1"
 
 
+def classify_slant(slope,gain):
+    """Làm tròn slope trước khi so để tránh lỗi số thực ở biên (-0.07500000000000001)."""
+    slope=round(float(slope),3)
+    if slope>=.10 and gain>=.035: return "italic"
+    if abs(slope)<=.075: return "upright"
+    return "uncertain"
+
+
 def measure_slant(image):
     gray=image.convert("L")
     if gray.height<10 or gray.width<25:
@@ -31,7 +39,7 @@ def measure_slant(image):
     best=int(np.argmax(scores)); slope=float(slopes[best])
     zero=scores[len(slopes)//2]
     gain=scores[best]/max(zero,1)-1
-    style="italic" if slope>=.10 and gain>=.035 else "upright" if abs(slope)<=.075 else "uncertain"
+    style=classify_slant(slope,gain)
     return {"style":style,"slant":round(slope,3),"gain":round(gain,4),"version":STYLE_VERSION}
 
 

@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 import numpy as np
 from .engines import merge_rows
 
-LAYOUT_VERSION = "interleaved-raw-v1.4-shared-items"
+LAYOUT_VERSION = "interleaved-raw-v1.5-section-dirs"
 REGIONS = {"han", "nom", "phien_am", "viet", "quoc_ngu_pending", "unknown"}
 TITLES = {"PHẦN I", "PHẦN II", "PHẦN III", "HOÀNH PHI", "CÂU ĐỐI NÔM", "CÂU ĐỐI CHỮ HÁN",
           "CÂU ĐỐI TẾT", "PHONG CẢNH", "HỌC TẬP TU DƯỠNG", "CHÚC MỪNG VIẾNG THĂM"}
@@ -191,13 +191,29 @@ def _region(lines,label,item_id,flags):
                           "typography_candidate" if "role_from_typography" in flags else "heuristic"}
 
 
+def resolve_styles(styles):
+    """Suy dòng uncertain từ dòng kề (phiên âm nghiêng trước, dịch đứng sau); không suy được -> None."""
+    out=list(styles)
+    for i,s in enumerate(styles):
+        if s!="uncertain": continue
+        before=[x for x in out[:i] if x!="uncertain"]
+        if before and before[-1]=="upright": out[i]="upright"
+        elif not before and "italic" in styles[i:]: out[i]="italic"
+        else: return None
+    if "upright" in out and "italic" in out[out.index("upright"):]: return None
+    return out
+
+
 def _split_latin(lines,profile,policy):
     if policy=="typography":
         styles=[l.get("typography",{}).get("style","uncertain") for l in lines]
         # Cần thứ tự hợp lệ: nghiêng -> đứng; không dùng số dòng cố định.
         if "uncertain" in styles:
-            return [("quoc_ngu_pending",lines,["typography_uncertain"])]
-        if "upright" in styles and "italic" in styles[styles.index("upright"):]:
+            resolved=resolve_styles(styles)
+            if resolved is None:
+                return [("quoc_ngu_pending",lines,["typography_uncertain"])]
+            styles=resolved
+        elif "upright" in styles and "italic" in styles[styles.index("upright"):]:
             return [("quoc_ngu_pending",lines,["typography_order_conflict"])]
         chunks=[]
         for line,style in zip(lines,styles):
