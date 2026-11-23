@@ -163,16 +163,7 @@ Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom/
 
 `team_inbox/` và thư mục nộp đều nằm trong `.gitignore`.
 
-## 10. Việc cần làm ngay cho hoành phi
-
-16 crop ở **trang 44** chưa có OCR vì layout đã đổi (OCR cũ giữ ở `04_ocr_raw/_stale/`): 5 crop Hán (`r007, r010, r013, r016, r019`) và 11 crop Quốc ngữ (`r005, r006, r008, r009, r011, r012, r014, r015, r017, r018, r020`).
-
-1. **NB1** với `SECTION_ID = "hoanh_phi"`, `PAGES = range(37, 59)`: chạy cell OCR local (mục 5; chỉ chạy crop còn thiếu), rồi cell báo cáo + `make_kaggle_zip` (mục 6) để tạo zip các job còn thiếu.
-2. **NB2** trên Kaggle với zip đó, tải `vlm_results.zip`.
-3. **NB1 mục 7**: điền `KAGGLE_RESULTS_ZIP`, chạy nhập kết quả.
-4. Chạy lại **NB3 → NB4 → NB5** (sửa tay đã có được giữ nguyên).
-
-## 11. Gỡ lỗi nhanh
+## 10. Gỡ lỗi nhanh
 
 - "Mở notebook từ thư mục có book_config.json": mở Jupyter từ thư mục dự án.
 - File Excel đang mở → đóng Excel rồi chạy lại cell.
