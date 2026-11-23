@@ -11,6 +11,7 @@ from openpyxl import Workbook
 
 from .export import HEADER, check_tsv_xlsx
 from .ppocrlabel import ALL_DIRS, FINAL_DIR
+from .submit import SCHEMA
 from .storage import ensure_writable, read_json, save_wb, write_json
 
 OCR_MODELS = {"PaddleOCRV5": "PP-OCRv5 (Hán, chạy local)",
@@ -56,6 +57,12 @@ def merge_submissions(root, inbox, dest, copy_images="all", n_members=4, min_row
         if sid not in order:
             invalid.append((zp.name, f"phần '{sid}' không có trong book_config.json"))
             continue
+        if man.get("schema_version") != SCHEMA:
+            invalid.append((zp.name, f"schema_version '{man.get('schema_version')}' khác '{SCHEMA}'"))
+            continue
+        if man.get("book_name") != book_name:
+            invalid.append((zp.name, f"gói của sách '{man.get('book_name')}', không phải '{book_name}'"))
+            continue
         if not man.get("validation_ok"):
             invalid.append((zp.name, "validation_ok không đạt (kiểm tra lại bước dóng hàng ở NB4)"))
             continue
@@ -67,6 +74,7 @@ def merge_submissions(root, inbox, dest, copy_images="all", n_members=4, min_row
         else:
             chosen[sid] = (zp, man)
 
+    ensure_writable(dest / "04_dong_hang" / f"{book_name}_parallel.xlsx")
     for sub in ("02_ocr_tho", "03_ocr_Final", "04_dong_hang", "05_bao_cao"):
         shutil.rmtree(dest / sub, ignore_errors=True)
     (dest / "01_nguon").mkdir(parents=True, exist_ok=True)
@@ -92,7 +100,9 @@ def merge_submissions(root, inbox, dest, copy_images="all", n_members=4, min_row
         with zipfile.ZipFile(zp) as zf:
             names = zf.namelist()
             tsv_name = next((n for n in names if n.startswith("07_dong_hang/") and n.endswith("_parallel.tsv")), None)
-            sec_rows = [tuple(l.split("\t")) for l in (_text(zf, tsv_name) or "").splitlines() if l.strip()]
+            if tsv_name is None:
+                print(f"CẢNH BÁO: gói {zp.name} không có file *_parallel.tsv trong 07_dong_hang/")
+            sec_rows = [tuple(l.split("\t")) for l in (_text(zf, tsv_name) if tsv_name else "").split("\n") if l != ""]
             rows += sec_rows
             for d in ALL_DIRS:
                 for store, fname in ((label, "Label.txt"), (fstate, "fileState.txt")):
@@ -104,7 +114,14 @@ def merge_submissions(root, inbox, dest, copy_images="all", n_members=4, min_row
                             print(f"CẢNH BÁO: {key} có ở cả {store[d][key][1]} và {sid} → lấy {sid} (phần sau)")
                         store[d].pop(key, None)
                         store[d][key] = (l, sid)
-            imgs = [n for n in names if n.startswith("images/") and n.endswith(".jpg")]
+            imgs = []
+            for n in names:
+                if not (n.startswith("images/") and n.endswith(".jpg")):
+                    continue
+                if n.count("/") != 1 or Path(n).name != n[len("images/"):] or "\\" in n:
+                    print(f"CẢNH BÁO: bỏ qua file ảnh có tên không an toàn trong {zp.name}: {n!r}")
+                    continue
+                imgs.append(n)
             for n in imgs:
                 blob = zf.read(n)
                 for d in img_dirs:

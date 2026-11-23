@@ -105,3 +105,31 @@ def test_copy_images_final(tmp_path):
     merge_submissions(tmp_path, inbox, dest, copy_images="final")
     assert (dest / FINAL_DIR / f"{BOOK}.0037.jpg").exists()
     assert not (dest / "02_ocr_tho/PaddleOCRV5" / f"{BOOK}.0037.jpg").exists()
+
+
+def test_merge_rejects_wrong_book_or_schema(tmp_path):
+    p, inbox, dest = _setup(tmp_path)
+    for sid, key, val in (("hoanh_phi", "book_name", "Sach_khac"), ("cau_doi_nom", "schema_version", "v0")):
+        zp = _zip(inbox, sid, [("甲", "", "")])
+        with zipfile.ZipFile(zp) as z:
+            items = {n: z.read(n) for n in z.namelist()}
+        man = json.loads(items["manifest.json"])
+        man[key] = val
+        items["manifest.json"] = json.dumps(man).encode()
+        with zipfile.ZipFile(zp, "w") as z:
+            for n, b in items.items():
+                z.writestr(n, b)
+    rep = merge_submissions(tmp_path, inbox, dest)
+    assert rep["n_rows"] == 0 and len(rep["invalid_zips"]) == 2
+
+
+def test_merge_skips_unsafe_member_names(tmp_path, capsys):
+    p, inbox, dest = _setup(tmp_path)
+    zp = _zip(inbox, "hoanh_phi", [("甲", "", "")])
+    with zipfile.ZipFile(zp, "a") as z:
+        z.writestr("images/../../evil.jpg", b"x")
+        z.writestr("images/sub/x.jpg", b"x")
+    rep = merge_submissions(tmp_path, inbox, dest)
+    assert not (tmp_path / "evil.jpg").exists() and not (dest.parent / "evil.jpg").exists()
+    assert rep["sections"]["hoanh_phi"]["n_images"] == 1
+    assert capsys.readouterr().out.count("không an toàn") == 2
