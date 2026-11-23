@@ -76,6 +76,8 @@ def _slots(v):
     """crop_id theo khe han/phien_am/viet, đọc từ v["slot_of"] (voting ghi). pending → cả phiên âm và dịch;
     unknown thừa (None) → không khe nào."""
     out = {"han": [], "phien_am": [], "viet": []}
+    if v.get("slot_of") is None:
+        raise RuntimeError("voted.jsonl cũ (thiếu slot_of) — hãy chạy lại NB3 (vote_section) rồi chạy tiếp.")
     for cid, t in v["slot_of"].items():
         for s in ("phien_am", "viet") if t == "pending" else (t,) if t else ():
             out[s].append(cid)
@@ -102,9 +104,9 @@ def write_review(project, voted: list, tool: dict | None = None) -> dict:
 
     def is_edit(k, side):
         old = k.get(f"{side}_final")
-        if old is None:
-            return False
         key = f"{k.get('item_id')}.{side}"
+        if old is None or old == "":
+            return bool(auto_prev.get(key))        # người dùng xóa trắng ô → vẫn là sửa tay (thành "")
         if key in auto_prev:
             return old != auto_prev[key]
         pre = {"han": ["han_paddle", "han_senocr", "han_qwen"], "phien_am": ["pa_qwen", "pa_senocr", "pa_vietocr"],
@@ -119,11 +121,13 @@ def write_review(project, voted: list, tool: dict | None = None) -> dict:
     if old_edits or old_drops:
         backup = review.parent / f"review.backup_{time.strftime('%Y-%m-%d_%H%M%S')}.xlsx"
         shutil.copy(review, backup)
-        for old in sorted(review.parent.glob("review.backup_*.xlsx"), key=lambda p: p.stat().st_mtime)[:-BACKUP_KEEP]:
-            old.unlink()
+        if not lost:
+            for old in sorted(review.parent.glob("review.backup_*.xlsx"), key=lambda p: p.stat().st_mtime)[:-BACKUP_KEEP]:
+                old.unlink()
     if lost:
         print(f"CẢNH BÁO: {len(lost)} mục đã sửa tay/drop không còn trong kết quả "
               f"(layout trang đó đã đổi?) → chỉ còn trong backup {backup.name if backup else ''}: {lost[:5]}")
+        print("Các backup cũ được giữ nguyên (không xóa) vì có ô sửa tay bị mất.")
 
     wb = Workbook()
     ws = wb.active
@@ -149,7 +153,7 @@ def write_review(project, voted: list, tool: dict | None = None) -> dict:
                 if is_edit(k, side):
                     edited.append(key)
                     auto_now[key] = auto_prev.get(key, v[f"{side}_voted"])  # mốc cũ → nhận sửa tay ổn định
-                    finals[side] = k[f"{side}_final"]
+                    finals[side] = k[f"{side}_final"] or ""
                 else:
                     auto_now[key] = v[f"{side}_voted"]
                     finals[side] = v[f"{side}_voted"]

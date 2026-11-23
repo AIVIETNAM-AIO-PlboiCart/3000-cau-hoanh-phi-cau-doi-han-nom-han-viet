@@ -73,3 +73,15 @@ def test_couplet_han_on_one_line_flagged():
 def test_empty_ve_after_clean_is_mismatch():
     rows, flags = split_item(R("a", "甲乙\n[1]", "a;\nb.", "x;\ny."))
     assert flags == ["split_mismatch"] and len(rows) == 1 and rows[0]["han"] == "甲乙"
+
+
+def test_flagged_items_exclude_dropped(tmp_path):
+    from hoanhphi_ocr.export import write_parallel
+    from hoanhphi_ocr.storage import write_jsonl
+    p = make_project(tmp_path)
+    write_jsonl(p.out / "05_voted/voted.jsonl", [
+        {"item_id": "a", "flags": ["x"], "can_xem": []}, {"item_id": "b", "flags": ["x"], "can_xem": []}])
+    (p.out / "06_review").mkdir(parents=True, exist_ok=True)
+    rep = write_parallel(p, [{"item_id": "a", "ve": 1, "han": "甲", "phien_am": "", "viet": "", "pages": "37"}], [],
+                         dropped=["b"])
+    assert rep["flagged_items"] == ["a"]

@@ -91,7 +91,9 @@ def build_labels(project, review_rows: list) -> dict:
     for v in read_jsonl(project.out / "05_voted/voted.jsonl"):
         row = rows.get(v["item_id"])
         if row is not None:
-            slot_of = v.get("slot_of") or {}
+            if v.get("slot_of") is None:
+                raise RuntimeError("voted.jsonl cũ (thiếu slot_of) — hãy chạy lại NB3 (vote_section) rồi chạy tiếp.")
+            slot_of = v["slot_of"]
             final.update(_final_texts([by_crop[i] for i in slot_of if i in by_crop], slot_of, row))
     for c in sorted(crops, key=lambda c: (c["page"], c["box"][1], c["box"][0])):
         for m, regions in ALL_MODELS.items():

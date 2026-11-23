@@ -106,3 +106,28 @@ def test_zip_contents(tmp_path):
     assert m["schema_version"] == "hoanhphi-submit-v1" and m["owner"] == "Nguyen A"
     assert m["complete"] is False and m["n_rows"] == 1 and m["validation_ok"] is True
     assert m["pages_range"] == [37, 58] and m["n_dich_am_con_loi"] == 0
+
+
+def test_nom_profile_final_mapping(tmp_path):
+    secs = {"cau_doi_nom": {"pages": [61, 110], "profile": "nom"}}
+    p = make_project(tmp_path, sections=secs)
+    h = add_crop(p, 61, "p0061_i001", 1, "nom", {}, box=(10, 10, 50, 90))
+    v = add_crop(p, 61, "p0061_i001", 2, "viet", {}, box=(60, 10, 100, 90))
+    write_jsonl(p.out / "05_voted/voted.jsonl", [_voted(p, "p0061_i001", [h, v], {
+        h["crop_id"]: "han", v["crop_id"]: "phien_am"})])
+    build_labels(p, [{"item_id": "p0061_i001", "han_final": "甲乙", "phien_am_final": "Giáp ất",
+                      "viet_final": "KHONG DUNG"}])
+    ents = {e["points"][0][0]: e["transcription"]
+            for e in json.loads((p.out / "08_ppocrlabel" / FINAL_DIR / "Label.txt").read_text(
+                encoding="utf-8").splitlines()[0].split("\t")[1])}
+    assert ents == {10: "甲乙", 60: "Giáp ất"}
+
+
+def test_stale_voted_in_labels_raises(tmp_path):
+    p = make_project(tmp_path)
+    h, v = _setup(p, None)
+    vt = {k: x for k, x in _voted(p, "p0037_i001", [h, v], {}).items() if k != "slot_of"}
+    write_jsonl(p.out / "05_voted/voted.jsonl", [vt])
+    import pytest
+    with pytest.raises(RuntimeError, match="slot_of"):
+        build_labels(p, [{"item_id": "p0037_i001", "han_final": "x"}])

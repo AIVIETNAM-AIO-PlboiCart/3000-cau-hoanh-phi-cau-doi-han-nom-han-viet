@@ -133,3 +133,39 @@ def test_merge_skips_unsafe_member_names(tmp_path, capsys):
     assert not (tmp_path / "evil.jpg").exists() and not (dest.parent / "evil.jpg").exists()
     assert rep["sections"]["hoanh_phi"]["n_images"] == 1
     assert capsys.readouterr().out.count("không an toàn") == 2
+
+
+def test_merge_warns_on_row_count_mismatch(tmp_path, capsys):
+    p, inbox, dest = _setup(tmp_path)
+    zp = _zip(inbox, "hoanh_phi", [("甲", "", ""), ("乙", "", "")])
+    with zipfile.ZipFile(zp) as z:
+        items = {n: z.read(n) for n in z.namelist()}
+    man = json.loads(items["manifest.json"])
+    man["n_rows"] = 5
+    items["manifest.json"] = json.dumps(man).encode()
+    with zipfile.ZipFile(zp, "w") as z:
+        for n, b in items.items():
+            z.writestr(n, b)
+    merge_submissions(tmp_path, inbox, dest)
+    assert "CẢNH BÁO" in capsys.readouterr().out
+
+
+def test_merge_warns_when_newer_zip_invalid_and_clears_nguon(tmp_path, capsys):
+    p, inbox, dest = _setup(tmp_path)
+    _zip(inbox, "hoanh_phi", [("舊", "", "")], created="2026-11-23T09:00:00", name="hoanh_phi_submit.zip")
+    _zip(inbox, "hoanh_phi", [("新", "", "")], created="2026-11-23T11:00:00", ok=False,
+         name="hoanh_phi_submit (1).zip")
+    (dest / "01_nguon").mkdir(parents=True)
+    (dest / "01_nguon/cu.txt").write_text("x")
+    merge_submissions(tmp_path, inbox, dest)
+    out = capsys.readouterr().out
+    assert "bị loại" in out and "hoanh_phi_submit (1).zip" in out
+    assert not (dest / "01_nguon/cu.txt").exists() and (dest / "01_nguon/book.pdf").exists()
+
+
+def test_merge_empty_owner_shown(tmp_path):
+    p, inbox, dest = _setup(tmp_path)
+    _zip(inbox, "hoanh_phi", [("甲", "", "")], owner="")
+    merge_submissions(tmp_path, inbox, dest)
+    ws = load_workbook(dest / "04_dong_hang" / f"{BOOK}_parallel.xlsx")["THONG_KE"]
+    assert ws.cell(2, 2).value == "(chưa ghi tên)"

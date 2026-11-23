@@ -50,9 +50,10 @@ def _voted_map(voted) -> dict:
     return voted if isinstance(voted, dict) else {v["item_id"]: v for v in voted}
 
 
-def _bboxes(project, v, n_ve) -> list:
+def _bboxes(project, v, n_ve, crops=None) -> list:
     """Khung (tọa độ trang) của từng vế: theo dòng Paddle nếu số dòng = số vế, không thì khung crop."""
-    crops = {c["crop_id"]: c for c in project.crops()}
+    if crops is None:
+        crops = {c["crop_id"]: c for c in project.crops()}
     ids = [c for c in (v.get("crops") or {}).get("han", []) if c in crops]
     lines, boxes = [], []
     for cid in ids:
@@ -76,6 +77,7 @@ def tool_rows(rows, voted_by_item, project=None) -> list[dict]:
     for r in rows:
         n_ve[r["item_id"]] = n_ve.get(r["item_id"], 0) + 1
     out, cache = [], {}
+    crops = {c["crop_id"]: c for c in project.crops()} if project is not None else None
     for r in rows:
         han, qn = strip_punct_han(r.get("han")), strip_punct_qn(r.get("phien_am"))
         if not han or not qn:
@@ -89,7 +91,7 @@ def tool_rows(rows, voted_by_item, project=None) -> list[dict]:
         bbox = ""
         if project is not None and v:
             if iid not in cache:
-                cache[iid] = _bboxes(project, v, n_ve[iid])
+                cache[iid] = _bboxes(project, v, n_ve[iid], crops)
             bbox = cache[iid][ve - 1] if ve - 1 < len(cache[iid]) else ""
         out.append({"ID": f"{iid}#{ve}", "HanNom": han, "DichAm": qn, "Fallback": fb, "Bbox": bbox})
     return out
@@ -99,10 +101,11 @@ def _voted_of(project, voted):
     return _voted_map(voted if voted is not None else read_jsonl(project.out / "05_voted/voted.jsonl"))
 
 
-def run_tool(project, rows, voted=None) -> Path:
+def run_tool(project, rows, voted=None, data=None) -> Path:
     d = project.out / "09_dich_am"
     d.mkdir(parents=True, exist_ok=True)
-    data = tool_rows(rows, _voted_of(project, voted), project)
+    if data is None:
+        data = tool_rows(rows, _voted_of(project, voted), project)
     with open(d / "input.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, ["ID", "HanNom", "DichAm", "Fallback", "Bbox"], lineterminator="\n")
         w.writeheader()
@@ -141,7 +144,7 @@ quick_test: false
     (d / "config.yaml").write_text(cfg, encoding="utf-8", newline="\n")
     res = subprocess.run([sys.executable, "align_texts.py", str(d / "config.yaml")], cwd=tool,
                          capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if res.returncode != 0 or "Error" in res.stdout:
+    if res.returncode != 0:
         print(res.stderr or res.stdout)
         raise RuntimeError("Tool dóng hàng của thầy báo lỗi (xem nội dung ở trên).")
     return d
@@ -155,7 +158,7 @@ def _resources(tool_dir: Path):
     return mod, mod.load_translation_dict(tool_dir / TRANS_DICT), mod.load_similarity_dict(tool_dir / SIM_DICT)
 
 
-def annotate(project, rows, review_rows=None, voted=None) -> dict:
+def annotate(project, rows, review_rows=None, voted=None, data=None) -> dict:
     from .review import read_review
     tool, trans, similar = _resources(_tool_dir(project.root))
     voted = _voted_of(project, voted)
@@ -166,7 +169,7 @@ def annotate(project, rows, review_rows=None, voted=None) -> dict:
     by_item = {}
     for r in rows:
         by_item.setdefault(r["item_id"], []).append(r)
-    inputs = {x["ID"]: x for x in tool_rows(rows, voted, project)}
+    inputs = {x["ID"]: x for x in (data if data is not None else tool_rows(rows, voted, project))}
     res = {}
     for iid, item_rows in by_item.items():
         orig = finals.get(iid) or "".join(r["han"] for r in item_rows)

@@ -144,3 +144,32 @@ def test_edit_equal_to_model_hyp_survives_two_regenerations(tmp_path):
     write_review(p, voted2)
     write_review(p, voted2)
     assert row_of(p, "p0037_i001")["han_final"] == "昔樹今化"
+
+
+def test_blanked_final_survives_regeneration(tmp_path):
+    p, voted = setup(tmp_path)
+    write_review(p, voted)
+    edit(p, {(2, "phien_am_final"): None})
+    write_review(p, voted)
+    assert not row_of(p, "p0037_i001")["phien_am_final"]
+    write_review(p, voted)
+    assert not row_of(p, "p0037_i001")["phien_am_final"]
+
+
+def test_stale_voted_without_slot_of_raises(tmp_path):
+    p, voted = setup(tmp_path)
+    stale = [{k: x for k, x in v.items() if k != "slot_of"} for v in voted]
+    with pytest.raises(RuntimeError, match="slot_of"):
+        write_review(p, stale)
+
+
+def test_backups_kept_when_edits_lost(tmp_path, capsys):
+    p, voted = setup(tmp_path)
+    write_review(p, voted)
+    d = p.out / "06_review"
+    for i in range(4):
+        (d / f"review.backup_2000-01-0{i + 1}_000000.xlsx").write_bytes(b"x")
+    edit(p, {(3, "han_final"): "改過"})
+    write_review(p, voted[:1])                      # mục i002 bị mất → lost
+    assert len(list(d.glob("review.backup_*.xlsx"))) >= 5
+    assert "giữ" in capsys.readouterr().out

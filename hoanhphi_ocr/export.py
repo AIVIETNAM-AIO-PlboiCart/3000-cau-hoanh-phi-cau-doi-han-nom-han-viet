@@ -98,7 +98,7 @@ def check_tsv_xlsx(tsv, xlsx) -> dict:
     return res
 
 
-def write_parallel(project, rows, problems) -> dict:
+def write_parallel(project, rows, problems, dropped=None) -> dict:
     d = project.out / "07_dong_hang"
     d.mkdir(parents=True, exist_ok=True)
     name = f"{project.book_name}_{project.section_id}_parallel"
@@ -123,9 +123,15 @@ def write_parallel(project, rows, problems) -> dict:
     save_wb(wb, xlsx)
     write_jsonl(d / "pairs_with_keys.jsonl", [{"section_id": project.section_id, **r} for r in rows])
     voted = read_jsonl(project.out / "05_voted/voted.jsonl")
+    if dropped is None:
+        from .review import read_review
+        keep = {r["item_id"] for r in read_review(project)}
+        dropped = [v["item_id"] for v in voted if keep and v["item_id"] not in keep]
+    dropped = set(dropped)
     report = {"section_id": project.section_id, **check_tsv_xlsx(tsv, xlsx), "n_items": n_items,
               "problems": problems,
               "split_mismatch_items": sorted({r["item_id"] for r in rows if "split_mismatch" in r.get("flags", [])}),
-              "flagged_items": [v["item_id"] for v in voted if v.get("flags") or v.get("can_xem")]}
+              "flagged_items": [v["item_id"] for v in voted
+                              if (v.get("flags") or v.get("can_xem")) and v["item_id"] not in dropped]}
     write_json(d / "validation_report.json", report)
     return report

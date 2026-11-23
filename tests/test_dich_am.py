@@ -75,3 +75,14 @@ def test_two_ve_suggestion_keeps_newline(tmp_path):
     res = run(tmp_path, [row("a", "遺訓在耳", "Di huấn tại nhĩ", 1), row("a", "和順一門添白福", "Hoà thuận nhất môn thiêm bách phúc", 2)],
               finals=[{"item_id": "a", "han_final": "遺訓在耳；\n和順一門添白福。"}])
     assert res["a"]["goi_y"] == "遺訓在耳；\n和順一門添百福。"
+
+
+def test_tool_rows_reads_crops_once(tmp_path):
+    p = make_project(tmp_path)
+    n = {"c": 0}
+    orig = p.crops
+    p.crops = lambda *a, **k: (n.__setitem__("c", n["c"] + 1), orig(*a, **k))[1]
+    rows = [row(f"i{k}", "遺訓在耳", "Di huấn tại nhĩ") for k in range(5)]
+    voted = {f"i{k}": {"item_id": f"i{k}", "crops": {"han": []}} for k in range(5)}
+    tool_rows(rows, voted, p)
+    assert n["c"] == 1
