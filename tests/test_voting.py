@@ -154,3 +154,14 @@ def test_empty_unknown_ignored(tmp_path):
     it = vote_section(p)[0]
     assert it["phien_am_voted"] == "Hiển kỳ"
     assert len([s for s in it["can_xem"] if "đoán" in s]) == 1
+
+
+def test_unknown_multiline_han_votes_agree(tmp_path):
+    p = make_project(tmp_path)
+    texts = {"paddle_han": "顯其\n光", "senocr_zh": "顯 其光", "qwen": "顯其光"}
+    add_crop(p, 37, "p0037_i001", 1, "unknown", texts, n_lines=2, box=(0, 0, 40, 20))
+    one(p, 37, "p0037_i001", 2, "phien_am", "Hiển kỳ quang", box=(0, 30, 40, 50))
+    one(p, 37, "p0037_i001", 3, "viet", "Tỏ rõ", box=(0, 60, 40, 80))
+    it = vote_section(p)[0]
+    assert it["han_voted"] == "顯其光"
+    assert "low_agreement" not in it["flags"]

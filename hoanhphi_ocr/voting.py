@@ -44,12 +44,19 @@ def _check_output(text, kind):
     return flags
 
 
+def _content_kind(lines):
+    """Unknown: CJK chiếm đa số trong các chữ cái -> han, ngược lại viet."""
+    text = "".join(lines)
+    cjk = len(re.findall(CJK, text))
+    letters = len(re.findall(r"[^\W\d_]", text)) - cjk
+    return "han" if cjk > letters else "viet"
+
+
 def vote_crop(project, crop) -> dict:
     region = crop["region"]
     kind = KIND[region]
     models = models_for(region)
-    joiner = "" if kind == "han" else ("\n" if region == "quoc_ngu_pending" else " ")
-    hyps, info = {}, {}
+    hyps, info, kinds = {}, {}, {}
     for m in models:
         p = project.raw_path(m, crop["crop_id"])
         if not p.exists():
@@ -59,7 +66,10 @@ def vote_crop(project, crop) -> dict:
         if o.get("status") == "failed":
             info[m] = {"text": "", "flags": ["failed"]}
             continue
-        raw = joiner.join(clean_lines(o.get("text", "")))
+        lines = clean_lines(o.get("text", ""))
+        k = _content_kind(lines) if region == "unknown" else kind
+        joiner = "" if k == "han" else ("\n" if region == "quoc_ngu_pending" else " ")
+        raw = joiner.join(lines)
         fl = _check_output(raw, None if region == "unknown" else kind)
         if kind == "han" and region != "unknown" and re.search(r"[0-9０-９]", raw):
             fl.append("digit_in_han")
@@ -69,10 +79,11 @@ def vote_crop(project, crop) -> dict:
             fl.append("needs_review_raw")
         info[m] = {"text": raw, "flags": fl}
         if not HEAVY & set(fl):
+            kinds[m] = k
             if region == "quoc_ngu_pending":
                 hyps[m] = "\n".join(norm(l, kind) for l in raw.split("\n"))
             else:
-                hyps[m] = norm(raw, kind)
+                hyps[m] = norm(raw, k)
     out = {"crop_id": crop["crop_id"], "region": region, "voted": "", "agreement": None,
            "source": None, "runner_up": None, "flags": [], "hyps": info}
     if not hyps:
@@ -100,7 +111,7 @@ def vote_crop(project, crop) -> dict:
                     info[m]["flags"].append("truncated")
                 if r > 1.4:
                     info[m]["flags"].append("too_long")
-            if kind == "viet":
+            if all(kinds[m] == "viet" for m in names):
                 nums = {m: sorted(re.findall(r"\d+", hyps[m])) for m in names}
                 if len({tuple(v) for v in nums.values()}) > 1:
                     flags.append("number_mismatch")
