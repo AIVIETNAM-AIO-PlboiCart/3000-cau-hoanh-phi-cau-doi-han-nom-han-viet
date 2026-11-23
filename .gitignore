@@ -1,0 +1,15 @@
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+.cache/
+outputs/
+tmp/
+*.pyc
+book/
+docs/*.pdf
+tools/SN-QN-alignment/
+_backup/
+team_inbox/
+Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom/
+.superpowers/
+.pytest_cache/

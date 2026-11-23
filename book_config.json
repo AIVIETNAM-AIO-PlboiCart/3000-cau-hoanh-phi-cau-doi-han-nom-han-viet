@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "book_id": "hoanh_phi_3000",
+  "pdf": "book/3000 câu hoành phi câu đối Hán Nôm.pdf",
+  "output_root": "outputs/hoanh_phi_3000",
+  "sections": {
+    "hoanh_phi": {"pages": [37, 58], "profile": "hoanh_phi"},
+    "cau_doi_nom": {"pages": [61, 110], "profile": "nom"},
+    "cau_doi_han_tet": {"pages": [112, 144], "profile": "couplet"},
+    "cau_doi_han_phong_canh": {"pages": [146, 239], "profile": "couplet"},
+    "cau_doi_han_tu_duong": {"pages": [241, 430], "profile": "couplet"},
+    "cau_doi_han_chuc_mung": {"pages": [431, 702], "profile": "couplet"}
+  },
+  "excluded_pages": {
+    "36": "Trang tiêu đề phần Hoành Phi",
+    "59": "Trang ảnh minh họa đền Hùng",
+    "60": "Trang tiêu đề phần Câu đối Nôm",
+    "111": "Trang tiêu đề phần Câu đối chữ Hán",
+    "145": "Trang ảnh minh họa đền Ngọc Sơn",
+    "240": "Trang ảnh minh họa Văn Miếu"
+  },
+  "render_dpi": 300,
+  "detection_max_side": 2800,
+  "crop_padding": 12,
+  "han_rec_model": "PP-OCRv5_mobile_rec",
+  "paddle_model_cache": "",
+  "vietocr_weights": "",
+  "latin_role_policy": "typography",
+  "notes": "Trang PDF 1-based, không dùng số trang in trong sách. Đã kiểm tra ranh giới các phần; loại trang chỉ có tiêu đề và ảnh minh họa ở ranh giới. Giữ trang 146, 241, 431 vì có tiêu đề kèm dữ liệu câu đối. Các trang bên trong vẫn cần kiểm tra debug. typography dùng độ nghiêng nét chữ: phiên âm in nghiêng, dịch nghĩa chữ đứng; vùng mơ hồ vẫn pending."
+}
