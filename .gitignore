@@ -27,3 +27,6 @@ Screenshot *.png
 *.zip
 *.tmp
 *.pdf
+
+# Local documentation draft
+/latex/
