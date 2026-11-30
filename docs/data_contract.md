@@ -9,6 +9,10 @@
 book/Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom.pdf
 ```
 
+Hướng dẫn tải PDF từ GitHub Release và đặt đúng tên nằm trong
+[`book/README.md`](../book/README.md). File PDF sách nguồn không thuộc
+repository; chỉ có README trong `book/` được commit.
+
 Các section dùng trang PDF 1-based. Phân công nội bộ không thuộc contract và
 không được lưu trong `book_config.json`.
 

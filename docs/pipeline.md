@@ -2,6 +2,10 @@
 
 ## 1. NB1 — layout, crop và OCR local
 
+Trước khi chạy NB1, tải PDF sách nguồn theo hướng dẫn tại
+[`book/README.md`](../book/README.md). Repository chỉ lưu hướng dẫn này; PDF
+được đặt local tại đường dẫn cấu hình trong `book_config.json`.
+
 `NB1_layout_local_raw_v01.ipynb` đọc PDF tại đường dẫn trong
 `book_config.json`, render các trang thuộc `SECTION_ID`, nhận diện các dòng
 chữ và phân vai vùng Hán/Nôm, phiên âm, dịch nghĩa dựa trên bố cục và kiểu chữ.
