@@ -15,7 +15,7 @@ Sau khi tạo repository, link tải nhanh có dạng:
 https://github.com/AIVIETNAM-AIO-PlboiCart/3000-cau-hoanh-phi-cau-doi-han-nom-han-viet/releases/latest/download/Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom.pdf
 ```
 
-PDF nguồn không commit vào Git history. Khi phát hành, tải PDF từ GitHub
+PDF sách nguồn không commit vào Git history. Khi phát hành, tải PDF từ GitHub
 Release rồi đặt tại:
 
 ```text
@@ -26,6 +26,8 @@ Asset PDF nên dùng đúng tên ASCII ở trên để đường dẫn Release �
 
 ## Tài liệu
 
+- [Guideline.pdf](Guideline.pdf): hướng dẫn tổng quan về pipeline, layout/crop,
+  review thủ công và cách sử dụng các notebook.
 - [docs/pipeline.md](docs/pipeline.md): luồng chạy NB1–NB6 và cấu trúc output.
 - [docs/data_contract.md](docs/data_contract.md): format review, file dóng hàng,
   submit ZIP và dữ liệu NB6 nhận vào.
@@ -197,7 +199,8 @@ Chi tiết contract nằm trong [docs/data_contract.md](docs/data_contract.md).
 
 Các file local sau được ignore:
 
-- PDF nguồn và model/cache.
+- PDF sách nguồn và model/cache. `Guideline.pdf` là tài liệu public nên được
+  commit cùng repository.
 - `outputs/`, `team_inbox/` và thư mục kết quả NB6.
 - `problem.md`, `compact.md`, `scratchpad/` và ảnh ghi chú cá nhân.
 - ZIP trung gian, file tạm và metadata Jupyter local.

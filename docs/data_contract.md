@@ -2,7 +2,7 @@
 
 ## 1. Cấu hình sách
 
-`book_config.json` là cấu hình public của pipeline. PDF không nằm trong Git;
+`book_config.json` là cấu hình public của pipeline. PDF sách nguồn không nằm trong Git;
 đường dẫn mặc định là:
 
 ```text
