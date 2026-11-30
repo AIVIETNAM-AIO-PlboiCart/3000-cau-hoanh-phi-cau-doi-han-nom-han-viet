@@ -92,7 +92,7 @@ def test_zip_contents(tmp_path):
     (p.out / "07_dong_hang/a.tsv").write_text("x\ty\tz\n", encoding="utf-8")
     (p.out / "09_dich_am").mkdir(exist_ok=True)
     (p.out / "09_dich_am/ket_qua.json").write_text("{}", encoding="utf-8")
-    zp = build_submit_zip(p, "Nguyen A", {"n_rows": 1, "ok": True},
+    zp = build_submit_zip(p, {"n_rows": 1, "ok": True},
                           {"pages_done": 1, "pages_total": 22, "missing_pages": "38-58", "complete_layout": False,
                            "missing_votes": {}})
     assert zp.name == "hoanh_phi_submit.zip"
@@ -103,7 +103,7 @@ def test_zip_contents(tmp_path):
             "images/Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom.0037.jpg", "07_dong_hang/a.tsv"} <= names
     assert not any(n.startswith("09_dich_am") for n in names)
     m = json.loads(z.read("manifest.json"))
-    assert m["schema_version"] == "hoanhphi-submit-v1" and m["owner"] == "Nguyen A"
+    assert m["schema_version"] == "hoanhphi-submit-v1" and "owner" not in m
     assert m["complete"] is False and m["n_rows"] == 1 and m["validation_ok"] is True
     assert m["pages_range"] == [37, 58] and m["n_dich_am_con_loi"] == 0
 

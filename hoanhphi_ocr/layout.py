@@ -6,8 +6,9 @@ from difflib import SequenceMatcher
 import numpy as np
 from .engines import merge_rows
 
-LAYOUT_VERSION = "interleaved-raw-v1.5-section-dirs"
+LAYOUT_VERSION = "interleaved-raw-v1.6-annotation-candidates"
 REGIONS = {"han", "nom", "phien_am", "viet", "quoc_ngu_pending", "unknown"}
+ANNOTATION_FLAGS = {"footnote_candidate", "annotation_candidate"}
 TITLES = {"PHẦN I", "PHẦN II", "PHẦN III", "HOÀNH PHI", "CÂU ĐỐI NÔM", "CÂU ĐỐI CHỮ HÁN",
           "CÂU ĐỐI TẾT", "PHONG CẢNH", "HỌC TẬP TU DƯỠNG", "CHÚC MỪNG VIẾNG THĂM"}
 
@@ -43,6 +44,77 @@ def row_lines(raw):
                       "text":" ".join(p.get("text","") for p in parts),"parts":parts,
                       "typography":typography,
                       "flags":sorted({flag for p in parts for flag in p.get("flags",[])})})
+    return lines
+
+
+def _annotation_marker(text):
+    """Return whether text has a conservative annotation/footnote marker."""
+    return bool(re.search(r"[:：]|(?:^|\s)\d+[.)、:：]", str(text or "")))
+
+
+def _mark_annotation_candidates(lines, size):
+    """Mark lower-page prose that follows a verse block as auxiliary text.
+
+    Some source pages have no horizontal rule before their explanatory notes.
+    The old layout pass therefore kept those lines in the main item.  This
+    heuristic deliberately only marks a line after CJK plus Latin content has
+    already appeared, and requires either an annotation marker or a wide line
+    after a substantial vertical gap.  Once opened, the contiguous lower text
+    is kept together as one auxiliary block until the next CJK line.
+    """
+    if not lines:
+        return lines
+    _, height = size
+    heights = [max(1, l["box"][3] - l["box"][1]) for l in lines]
+    median_h = max(1.0, float(np.median(heights)))
+    latin_widths = [
+        max(1, l["box"][2] - l["box"][0])
+        for l in lines
+        if l.get("script") in {"latin", "unknown"}
+    ]
+    median_w = max(1.0, float(np.median(latin_widths or [1])))
+
+    since_cjk = False
+    latin_after_cjk = False
+    annotation_open = False
+    previous = None
+    for line in lines:
+        flags = line.setdefault("flags", [])
+        script = line.get("script", "unknown")
+        if script == "cjk":
+            since_cjk = True
+            latin_after_cjk = False
+            annotation_open = False
+            previous = line
+            continue
+
+        if "footnote_candidate" in flags or "annotation_candidate" in flags:
+            annotation_open = True
+            previous = line
+            continue
+
+        if annotation_open:
+            flags.append("annotation_candidate")
+            previous = line
+            continue
+
+        if script == "latin" and since_cjk:
+            latin_after_cjk = True
+        if not (since_cjk and latin_after_cjk and previous):
+            previous = line
+            continue
+
+        box = line["box"]
+        lower_page = box[1] >= 0.68 * height
+        gap = max(0, box[1] - previous["box"][3])
+        large_gap = gap >= 1.35 * median_h
+        moderate_gap = gap >= 0.75 * median_h
+        wide_line = (box[2] - box[0]) >= 1.45 * median_w
+        marked = _annotation_marker(line.get("text", ""))
+        if lower_page and ((marked and moderate_gap) or (wide_line and large_gap)):
+            flags.append("annotation_candidate")
+            annotation_open = True
+        previous = line
     return lines
 
 
@@ -108,8 +180,9 @@ def make_regions(raw, size, profile, page, previous=None, overrides=None, role_p
 
     items=[]; current=[]; seen_latin=False
     hmedian=float(np.median([l["box"][3]-l["box"][1] for l in kept])) if kept else 1
-    auxiliary=[l for l in kept if "footnote_candidate" in l["flags"]]
-    main=[l for l in kept if "footnote_candidate" not in l["flags"]]
+    _mark_annotation_candidates(kept, size)
+    auxiliary=[l for l in kept if ANNOTATION_FLAGS.intersection(l["flags"])]
+    main=[l for l in kept if not ANNOTATION_FLAGS.intersection(l["flags"])]
     for line in main:
         # Sau vùng Quốc ngữ, một khối Hán mới mở mục mới.
         new_cjk = line["script"]=="cjk" and seen_latin
@@ -172,7 +245,8 @@ def make_regions(raw, size, profile, page, previous=None, overrides=None, role_p
     if auxiliary:
         # Giữ raw riêng, không cho chú thích làm đổi trạng thái mục chính nối trang.
         label="quoc_ngu_pending" if any(l["script"]=="latin" for l in auxiliary) else "unknown"
-        r=_region(auxiliary,label,f"p{page:04d}_auxiliary",["footnote_candidate","non_main_needs_review"])
+        r=_region(auxiliary,label,f"p{page:04d}_auxiliary",
+                  ["footnote_candidate","annotation_candidate","non_main_needs_review"])
         r["scope"]="auxiliary_candidate"; regions.append(r)
     return kept,regions,dropped,_open_state(last_id,last_stage),flags
 

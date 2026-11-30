@@ -15,16 +15,18 @@ from .storage import read_json
 SCHEMA = "hoanhphi-submit-v1"
 
 
-def build_submit_zip(project, owner: str, report: dict, cov: dict, jpg_quality: int = 85) -> Path:
+def build_submit_zip(project, report: dict, cov: dict, jpg_quality: int = 85) -> Path:
     pages = sorted({c["page"] for c in project.crops()})
     ket_qua = read_json(project.out / "09_dich_am/ket_qua.json", None) or {}
     con_loi = sum(1 for v in ket_qua.values() if v.get("tinh_trang") == "con_loi")
     complete = bool(cov["complete_layout"]) and not cov["missing_votes"]
     manifest = {"schema_version": SCHEMA, "section_id": project.section_id, "book_name": project.book_name,
-                "owner": owner, "pages_range": list(project.section["pages"]),
+                "pages_range": list(project.section["pages"]),
                 "pages_total": cov["pages_total"], "pages_done": cov["pages_done"],
                 "missing_pages": cov["missing_pages"], "complete": complete,
                 "n_rows": report["n_rows"], "validation_ok": bool(report["ok"]),
+                "row_unit": report.get("row_unit", "verse"),
+                "n_pairs": report.get("n_pairs"),
                 "n_dich_am_con_loi": con_loi, "created": time.strftime("%Y-%m-%dT%H:%M:%S")}
     zpath = project.out / f"{project.section_id}_submit.zip"
     tmp = zpath.with_name(zpath.name + ".tmp")

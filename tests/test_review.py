@@ -70,6 +70,43 @@ def test_rewrite_keeps_manual_edits_with_tool_columns(tmp_path):
     assert ws.cell(2, col["tinh_trang_dich_am"]).fill.fgColor.rgb.endswith("F4CCCC")
 
 
+def _sheet(p):
+    ws = load_workbook(p.out / "06_review/review.xlsx")["REVIEW"]
+    return ws, {c.value: c.column_letter for c in ws[1]}
+
+
+def test_nb3_flags_red_and_all_columns_visible(tmp_path):
+    p, voted = setup(tmp_path)
+    voted[0]["flags"] = ["low_agreement"]
+    voted[1]["flags"] = []
+    for v in voted[1]["votes"].values():
+        for h in v["hyps"].values():
+            h["flags"] = []
+    write_review(p, voted)
+    ws, L = _sheet(p)
+    assert ws[f"{L['flags']}2"].fill.fgColor.rgb.endswith("F4CCCC")
+    assert ws[f"{L['flags']}3"].fill.fill_type is None
+    assert not any(ws.column_dimensions[L[c]].hidden for c in COLS)
+
+
+def test_nb4_hides_reference_columns_and_reds_finals(tmp_path):
+    p, voted = setup(tmp_path)
+    write_review(p, voted)
+    write_review(p, voted, tool={"p0037_i001": {"tinh_trang": "con_loi", "loi": "sai", "goi_y": ""},
+                                 "p0037_i002": {"tinh_trang": "khop", "loi": "", "goi_y": ""}})
+    ws, L = _sheet(p)
+    hidden = {c for c in COLS if ws.column_dimensions[L[c]].hidden}
+    assert hidden == set(review.HIDE_AFTER_TOOL)
+    assert {"pages", "han_final", "phien_am_final", "viet_final", "img_han", "goi_y_tool", "drop"}.isdisjoint(hidden)
+    for c in ("han_final", "phien_am_final", "tinh_trang_dich_am", "loi_dich_am"):
+        assert ws[f"{L[c]}2"].fill.fgColor.rgb.endswith("F4CCCC"), c
+    assert ws[f"{L['han_final']}3"].fill.fgColor.rgb.endswith("FFF2CC")
+    # chạy lại NB3 sau NB4 → hiện lại đủ cột
+    write_review(p, voted)
+    ws, L = _sheet(p)
+    assert not any(ws.column_dimensions[L[c]].hidden for c in COLS)
+
+
 def test_tool_columns_kept_when_tool_none(tmp_path):
     p, voted = setup(tmp_path)
     write_review(p, voted, tool={"p0037_i001": {"tinh_trang": "con_loi", "loi": "sai", "goi_y": "g"}})
@@ -173,3 +210,29 @@ def test_backups_kept_when_edits_lost(tmp_path, capsys):
     write_review(p, voted[:1])                      # mục i002 bị mất → lost
     assert len(list(d.glob("review.backup_*.xlsx"))) >= 5
     assert "giữ" in capsys.readouterr().out
+
+
+def _couplet(tmp_path):
+    p = make_project(tmp_path, sections={"cd": {"pages": [37, 58], "profile": "couplet"}})
+    add_crop(p, 37, "p0037_i001", 1, "han", {m: "甲乙丙丁" for m in ("paddle_han", "senocr_zh", "qwen")})
+    add_crop(p, 37, "p0037_i001", 2, "phien_am", {m: "Giáp ất; Bính đinh." for m in ("qwen", "senocr_vi", "vietocr")})
+    return p, vote_section(p)
+
+
+def test_couplet_han_split_not_counted_as_edit(tmp_path):
+    p, voted = _couplet(tmp_path)
+    assert write_review(p, voted)["n_han_split"] == 1
+    assert row_of(p, "p0037_i001")["han_final"] == "甲乙\n丙丁"
+    res = write_review(p, voted)                       # chạy lại: ổn định, không thành "sửa tay"
+    assert res["kept_edits"] == [] and row_of(p, "p0037_i001")["han_final"] == "甲乙\n丙丁"
+
+
+def test_couplet_han_split_keeps_manual_text(tmp_path):
+    p, voted = _couplet(tmp_path)
+    write_review(p, voted)
+    edit(p, {(2, "han_final"): "甲乙丙戊"})             # sửa tay, gõ 1 dòng
+    res = write_review(p, voted)
+    assert row_of(p, "p0037_i001")["han_final"] == "甲乙\n丙戊"
+    assert res["kept_edits"] == ["p0037_i001.han"]
+    write_review(p, voted)
+    assert row_of(p, "p0037_i001")["han_final"] == "甲乙\n丙戊"

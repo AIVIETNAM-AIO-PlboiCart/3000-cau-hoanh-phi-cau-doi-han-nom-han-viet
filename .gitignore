@@ -13,3 +13,17 @@ team_inbox/
 Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom/
 .superpowers/
 .pytest_cache/
+
+# Local notes, scratch work and notebook metadata
+problem.md
+compact.md
+Guideline_v02.md
+Hướng dẫn dóng hàng - dịch âm.docx.md
+scratchpad/
+anaconda_projects/
+Screenshot *.png
+
+# Local archives and release/download artifacts
+*.zip
+*.tmp
+*.pdf

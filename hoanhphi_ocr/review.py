@@ -13,6 +13,7 @@ from openpyxl.drawing.image import Image as XLImage
 from openpyxl.styles import Alignment, Font, PatternFill
 from PIL import Image
 
+from .export import split_han_by_phien_am
 from .storage import ensure_writable, read_json, save_wb, write_json
 
 COLS = ["item_id", "pages", "img_han", "img_phien_am", "img_viet",
@@ -23,6 +24,11 @@ COLS = ["item_id", "pages", "img_han", "img_phien_am", "img_viet",
 NOTE_SHEET = "GHI_CHU_BAN_DICH"
 NOTE_COLS = ["Tên tác phẩm", "Câu Hán", "Câu Việt", "Lỗi", "Đề xuất chỉnh sửa"]
 TOOL_COLS = ["tinh_trang_dich_am", "loi_dich_am", "goi_y_tool"]
+# NB4 (có kết quả tool): ẩn cột tham khảo của bước OCR; chạy lại NB3 thì hiện lại. Ẩn, không xóa:
+# is_edit() vẫn cần giá trị các cột model/*_voted để nhận ra ô sửa tay.
+HIDE_AFTER_TOOL = ["han_paddle", "han_senocr", "han_qwen", "han_voted",
+                   "pa_qwen", "pa_senocr", "pa_vietocr", "phien_am_voted",
+                   "viet_qwen", "viet_senocr", "viet_vietocr", "viet_voted", "can_xem", "flags"]
 WIDTHS = {"item_id": 16, "pages": 7, "img_han": 60, "img_phien_am": 60, "img_viet": 60, "can_xem": 36,
           "flags": 28, "tinh_trang_dich_am": 16, "loi_dich_am": 30, "goi_y_tool": 30, "drop": 6}
 BACKUP_KEEP = 3
@@ -136,7 +142,7 @@ def write_review(project, voted: list, tool: dict | None = None) -> dict:
     yellow, red, orange = (PatternFill("solid", fgColor=c) for c in ("FFF2CC", "F4CCCC", "FCE5CD"))
     idx = {c: n + 1 for n, c in enumerate(COLS)}
     letter = lambda c: ws.cell(1, idx[c]).column_letter  # noqa: E731
-    edited, auto_now, n_xem = [], {}, 0
+    edited, auto_now, n_xem, n_split = [], {}, 0, 0
     tmpdir = tempfile.TemporaryDirectory(prefix="review_thumbs_")
     try:
         thumbs = Path(tmpdir.name)
@@ -157,6 +163,16 @@ def write_review(project, voted: list, tool: dict | None = None) -> dict:
                 else:
                     auto_now[key] = v[f"{side}_voted"]
                     finals[side] = v[f"{side}_voted"]
+            # Câu đối: Hán 1 dòng → xuống dòng giữa 2 vế theo số âm phiên âm. Ô chưa sửa tay: lưu bản
+            # đã tách làm mốc tự điền (không bị tính là sửa tay); ô sửa tay: chỉ chèn xuống dòng.
+            if (v.get("profile") or project.section.get("profile")) != "hoanh_phi":
+                split = split_han_by_phien_am(finals["han"], finals["phien_am"])
+                if split:
+                    finals["han"] = split
+                    n_split += 1
+                    key = f"{v['item_id']}.han"
+                    if key not in edited:
+                        auto_now[key] = split
             if tool is None:
                 tv = [k.get(c) for c in TOOL_COLS]
             else:
@@ -184,11 +200,14 @@ def write_review(project, voted: list, tool: dict | None = None) -> dict:
             if v["can_xem"]:
                 ws.cell(i, idx["can_xem"]).fill = orange
                 n_xem += 1
+            if flags:
+                ws.cell(i, idx["flags"]).fill = red
             if str(tv[0] or "") == "con_loi":
-                ws.cell(i, idx["tinh_trang_dich_am"]).fill = red
-                ws.cell(i, idx["loi_dich_am"]).fill = red
+                for c in ("tinh_trang_dich_am", "loi_dich_am", "han_final", "phien_am_final"):
+                    ws.cell(i, idx[c]).fill = red
         for c in COLS:
             ws.column_dimensions[letter(c)].width = WIDTHS.get(c, 24)
+            ws.column_dimensions[letter(c)].hidden = tool is not None and c in HIDE_AFTER_TOOL
         for c in ws[1]:
             c.font = Font(bold=True)
         ws.freeze_panes = "B2"
@@ -206,6 +225,7 @@ def write_review(project, voted: list, tool: dict | None = None) -> dict:
     write_json(autofill, auto_now)
     n_drop = sum(1 for v in voted if str(kept.get(v["item_id"], {}).get("drop") or "").strip())
     print(f"Đã ghi {review}: {len(voted)} dòng | giữ {len(edited)} ô sửa tay | {n_drop} dòng drop | "
-          f"{n_xem} mục cần xem")
+          f"{n_xem} mục cần xem | tách 2 vế Hán: {n_split} ô")
     return {"n_rows": len(voted), "kept_edits": edited, "n_drop": n_drop, "n_can_xem": n_xem,
+            "n_han_split": n_split,
             "lost": lost, "backup": backup}

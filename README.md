@@ -1,68 +1,143 @@
-# Dóng hàng Hán–Việt: 3000 câu hoành phi, câu đối Hán Nôm
+# Hán–Việt OCR: 3000 câu hoành phi, câu đối Hán Nôm
 
-Mỗi thành viên phụ trách **một hoặc vài phần** của sách (xem mục 3). Mỗi phần chạy qua 5 notebook, rồi gửi **1 file zip** cho nhóm trưởng; nhóm trưởng gộp bằng NB6.
+Repository này chứa pipeline bán tự động để tạo dữ liệu song ngữ Hán/Nôm –
+phiên âm – dịch nghĩa từ sách **3000 câu hoành phi câu đối Hán Nôm**.
 
+Tên repository GitHub đề xuất:
+
+```text
+3000-cau-hoanh-phi-cau-doi-han-nom-han-viet
 ```
- máy mình                 Kaggle               máy mình                                                  nhóm trưởng
-NB1 ── zip crop ──▶ NB2 ── vlm_results.zip ──▶ NB1 (nhập) ──▶ NB3 ──▶ NB4 ⇄ (sửa review.xlsx) ──▶ NB5 ── <phần>_submit.zip ──▶ NB6
+
+Sau khi tạo repository, link tải nhanh có dạng:
+
+```text
+https://github.com/<GITHUB_OWNER>/3000-cau-hoanh-phi-cau-doi-han-nom-han-viet/releases/latest/download/Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom.pdf
 ```
 
-| Bước | Notebook | Chạy ở đâu | Cần đặt | Kết quả |
-|---|---|---|---|---|
-| 1 | `NB1_layout_local_raw_v01.ipynb` | máy mình | `SECTION_ID`, `PAGES` | crop + OCR local (Paddle, VietOCR) + zip cho Kaggle |
-| 2 | `NB2_kaggle_raw_v01.ipynb` | Kaggle (GPU) | (không) | `vlm_results.zip` (SenOCR-Vi, SenOCR-Zh, Qwen) |
-| 3 | `NB3_vote_review_v01.ipynb` | máy mình | `SECTION_ID` | `06_review/review.xlsx` để sửa tay |
-| 4 | `NB4_dong_hang_dich_am_v01.ipynb` | máy mình | `SECTION_ID` | file dóng hàng 3 cột + kiểm tra chéo bằng tool thầy |
-| 5 | `NB5_dong_goi_v01.ipynb` | máy mình | `SECTION_ID`, `OWNER` (tùy chọn) | `<SECTION_ID>_submit.zip` |
-| 6 | `NB6_nhom_truong_v01.ipynb` | máy nhóm trưởng | (không) | thư mục nộp cả nhóm |
+PDF nguồn không commit vào Git history. Khi phát hành, tải PDF từ GitHub
+Release rồi đặt tại:
 
-Notebook nào cũng tự tìm `book_config.json` nên mở từ thư mục dự án hoặc thư mục con đều được. Đã có sách PDF thì đặt đúng đường dẫn ghi trong `book_config.json` (`book/3000 câu hoành phi câu đối Hán Nôm.pdf`; `book/` không nằm trong git).
+```text
+book/Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom.pdf
+```
 
----
+Asset PDF nên dùng đúng tên ASCII ở trên để đường dẫn Release ổn định.
 
-## 1. Môi trường
+## Tài liệu
 
-Dùng **conda env `nlp310` (Python 3.10)**. Máy của chủ dự án đã có sẵn tại `C:\Users\ACER\anaconda3\envs\nlp310`; chỉ cần mở Jupyter:
+- [docs/pipeline.md](docs/pipeline.md): luồng chạy NB1–NB6 và cấu trúc output.
+- [docs/data_contract.md](docs/data_contract.md): format review, file dóng hàng,
+  submit ZIP và dữ liệu NB6 nhận vào.
+
+## Pipeline
+
+```text
+PDF Release
+   ↓
+NB1: render, layout, crop, OCR local, tạo ZIP crop
+   ↓
+NB2: OCR VLM trên Kaggle
+   ↓
+NB1: nhập kết quả Kaggle
+   ↓
+NB3: voting và tạo review.xlsx
+   ↓  người dùng sửa *_final và drop
+NB4: dóng hàng 4 cột và kiểm tra dịch âm
+   ↓
+NB5: PPOCRLabel và submit ZIP theo phần
+   ↓
+NB6: nhóm trưởng gộp các submit ZIP
+```
+
+Notebook nằm trong thư mục `notebooks/`:
+
+| Bước | Notebook | Mục đích |
+|---|---|---|
+| 1 | [`NB1_layout_local_raw_v01.ipynb`](notebooks/NB1_layout_local_raw_v01.ipynb) | Render, layout, crop và OCR local |
+| 2 | [`NB2_kaggle_raw_v01.ipynb`](notebooks/NB2_kaggle_raw_v01.ipynb) | Chạy SenOCR/Qwen trên Kaggle |
+| 3 | [`NB3_vote_review_v01.ipynb`](notebooks/NB3_vote_review_v01.ipynb) | Nhập kết quả, voting và tạo `review.xlsx` |
+| 4 | [`NB4_dong_hang_dich_am_v01.ipynb`](notebooks/NB4_dong_hang_dich_am_v01.ipynb) | Xuất dóng hàng 4 cột và kiểm tra dịch âm |
+| 5 | [`NB5_dong_goi_v01.ipynb`](notebooks/NB5_dong_goi_v01.ipynb) | Tạo PPOCRLabel và `<section>_submit.zip` |
+| 6 | [`NB6_nhom_truong_v01.ipynb`](notebooks/NB6_nhom_truong_v01.ipynb) | Gộp các submit ZIP thành bộ kết quả cuối |
+
+Mỗi người chạy notebook với `SECTION_ID` của phần được giao nội bộ. Thông tin
+phân công không phải là dữ liệu của pipeline và không được ghi vào config,
+manifest hay output cuối.
+
+## Cài đặt local
+
+Pipeline được kiểm thử với Python 3.10/3.11 trên Windows:
 
 ```powershell
-conda activate nlp310
-cd D:\NLP_3000CauHoanhPhiCauDoiHanNom
-jupyter notebook
-```
-
-Trong Jupyter chọn kernel **Python 3 (nlp310)**. Mỗi notebook sẽ in cảnh báo nếu kernel không phải Python 3.10.
-
-**Máy mới** (Anaconda Prompt, tại thư mục dự án):
-
-```powershell
-conda create -n nlp310 python=3.10 -y
-conda activate nlp310
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python -m ipykernel install --user --name nlp310 --display-name "Python 3 (nlp310)"
+python -m ipykernel install --user --name hoanhphi-ocr --display-name "Python (hoanhphi-ocr)"
+```
+
+Hoặc dùng conda:
+
+```powershell
+conda create -n hoanhphi-ocr python=3.10 -y
+conda activate hoanhphi-ocr
+pip install -r requirements.txt
+```
+
+Mở Jupyter từ thư mục gốc repository để notebook tự tìm được
+`book_config.json`:
+
+```powershell
 jupyter notebook
 ```
 
-`requirements.txt` là file thư viện duy nhất (Windows 64-bit, PyTorch CPU; gồm PaddleOCR, VietOCR, `openpyxl`, `rapidfuzz`, `XlsxWriter`). NB2 chạy trên Kaggle và tự cài thư viện GPU của nó. Model/weights tải lần đầu cần Internet và được lưu ở `.cache/` (không chép vào zip). `pytest` không bắt buộc, chỉ người phát triển mới cần (`pip install pytest` rồi `python -m pytest tests -q`).
+NB2 chạy trên Kaggle và tự xử lý các package VLM cần thiết trong notebook.
+Model weights và cache được lưu local, không đưa vào Git.
 
-## 2. Tool của thầy (dùng ở NB4)
+## Tool kiểm tra dịch âm của thầy
+
+NB4 có thể chạy tool `SN-QN-alignment` để kiểm tra chéo Hán/Nôm và phiên âm.
+Tool là thành phần tùy chọn của bước kiểm tra, không tự thay thế nội dung đã
+sửa trong `review.xlsx`.
 
 ```powershell
 git clone https://github.com/VongHaiYen11/SN-QN-alignment.git tools/SN-QN-alignment
 ```
 
-Giải nén `dict.zip` của tool vào `tools/SN-QN-alignment/dict/` sao cho có đủ 2 file:
+Đặt hai file từ `dict.zip` của tool vào:
 
-- `QuocNgu_SinoNom_TongHop3.csv`
-- `SinoNom_Similar_Dic_v2.csv`
+```text
+tools/SN-QN-alignment/dict/
+├── QuocNgu_SinoNom_TongHop3.csv
+└── SinoNom_Similar_Dic_v2.csv
+```
 
-Cell 1 của NB4 (`check_tool`) báo còn thiếu gì. Cả thư mục `tools/SN-QN-alignment/` đã nằm trong `.gitignore`.
+`tools/SN-QN-alignment/` và từ điển local đã được ignore.
 
-## 3. Chia việc theo phần
+## Chuẩn bị PDF từ GitHub Release
 
-`book_config.json` khai báo các phần (trang là **số trang PDF, 1-based**, không phải số in trên giấy):
+Sau khi tạo Release, upload asset:
 
-| `SECTION_ID` | Trang PDF | Loại (`profile`) |
-|---|---|---|
+```text
+Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom.pdf
+```
+
+Tải asset về thư mục `book/` của bản checkout local:
+
+```text
+book/Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom.pdf
+```
+
+`book/` được ignore nên PDF không bị commit nhầm. Các notebook kiểm tra đường
+dẫn này thông qua `book_config.json`.
+
+## Các phần của sách
+
+Trang trong `book_config.json` là số trang PDF, bắt đầu từ 1; không phải số
+trang in trên sách.
+
+| Section | Trang PDF | Profile |
+|---|---:|---|
 | `hoanh_phi` | 37–58 | `hoanh_phi` |
 | `cau_doi_nom` | 61–110 | `nom` |
 | `cau_doi_han_tet` | 112–144 | `couplet` |
@@ -70,106 +145,62 @@ Cell 1 của NB4 (`check_tool`) báo còn thiếu gì. Cả thư mục `tools/SN
 | `cau_doi_han_tu_duong` | 241–430 | `couplet` |
 | `cau_doi_han_chuc_mung` | 431–702 | `couplet` |
 
-Mỗi người đặt `SECTION_ID` của mình ở NB1–NB5. Nhận phần nào là làm trọn phần đó. Kết quả nằm riêng ở `outputs/hoanh_phi_3000/<SECTION_ID>/`:
+## Output local
 
-```
-outputs/hoanh_phi_3000/<SECTION_ID>/
-├── 01_images/       ảnh trang (png + json)
-├── 02_layout/       dòng, vùng, ảnh debug, overrides.json (sửa khung tay)
-├── 03_crops/        ảnh crop từng vùng Hán / phiên âm / dịch nghĩa
-├── 04_ocr_raw/      OCR thô theo model: paddle_han, vietocr, senocr_vi, senocr_zh, qwen (_stale/ = kết quả cũ bị thay)
-├── 05_voted/        voted.jsonl, coverage_report.json (kết quả bầu chọn)
-├── 06_review/       review.xlsx (file để sửa tay), _autofill.json, bản sao lưu
-├── 07_dong_hang/    TSV + XLSX 3 cột (Hán | Phiên âm | Dịch nghĩa), validation_report.json
-├── 08_ppocrlabel/   Label.txt + fileState.txt cho từng model và bản Final (03_ocr_Final)
-├── 09_dich_am/      kết quả tool thầy (chỉ để kiểm tra, KHÔNG gửi nhóm trưởng)
-├── reports/         coverage.json, crops.csv, kaggle_import.json
-├── kaggle_upload/   zip crop gửi lên Kaggle
-└── <SECTION_ID>_submit.zip   (sau NB5)
-```
+Kết quả của một phần nằm tại:
 
-`outputs/` không nằm trong git.
-
-**Cách đếm chỉ tiêu:** một dòng trong file nộp = **một vế** (một hàng chữ Hán/Nôm). Hoành phi = 1 dòng; câu đối = 2 dòng. Chỉ tiêu mỗi thành viên: **2000 dòng**.
-
-## 4. NB1 — layout, crop, OCR local
-
-1. Cell 5: đặt `SECTION_ID` (bắt buộc) và `PAGES` (ví dụ `range(37, 59)`; `range(a, b)` chạy tới b−1). Trang ngoài phần bị từ chối.
-2. Chạy lần lượt: cell `prepare` (mục 2, tạo crop) → xem ảnh debug (mục 3, xanh lá = Hán/Nôm, tím = phiên âm, cam = Việt chưa rõ, đỏ = unknown) → OCR local (mục 5, `run_local`) → báo cáo + zip Kaggle (mục 6, `make_kaggle_zip`).
-3. Sai khung thì sửa ở mục 4 (`OVERRIDE_UPDATES`) rồi chạy lại cell layout.
-4. `OVERWRITE=False` nên chạy lại chỉ OCR crop còn thiếu; kết quả hợp lệ được giữ.
-
-## 5. NB2 — Kaggle
-
-1. Import NB2 vào Kaggle, Add Input là dataset chứa zip crop của NB1 (`kaggle_upload/`), bật GPU + Internet.
-2. Cell cấu hình: `DRY_RUN=False`; chạy thử thì đặt `MAX_JOBS_PER_MODEL = 2`, sau đó `None`.
-3. Run All, tải `vlm_results.zip`.
-4. Quay lại NB1, cell **mục 7** (cuối): điền `KAGGLE_RESULTS_ZIP` rồi chạy (`import_kaggle_results`); hàm kiểm tra đúng sách/hash trước khi nhập, không ghi đè kết quả đã `done`.
-
-## 6. NB3 — bầu chọn và `review.xlsx`
-
-Đặt `SECTION_ID`, chạy lần lượt: độ phủ (`coverage`, xem còn crop nào thiếu OCR) → `vote_section` → `write_review`. Mở `06_review/review.xlsx` (sheet `REVIEW`).
-
-**Quy tắc sửa:**
-
-- Chỉ sửa 4 cột: `han_final`, `phien_am_final`, `viet_final`, `drop`. Ô **vàng** là ô sửa được; các cột khác bị ghi đè khi chạy lại.
-- Ô **cam** ở cột `can_xem`: lọc cột này, xem các mục này **trước**, đối chiếu với ảnh `img_*`.
-- `drop`: gõ `x` để loại cả mục (ảnh rác, số trang…).
-- **Câu đối:** `han_final` mỗi vế một dòng (2 dòng trong ô); `phien_am_final` và `viet_final` ngăn 2 vế bằng dấu `;`.
-- **Phần Nôm (`cau_doi_nom`):** bản đọc Quốc ngữ ghi vào `phien_am_final`; `viet_final` để trống.
-- Sheet `GHI_CHU_BAN_DICH`: ghi chú lỗi bản dịch, được giữ qua các lần chạy.
-- Sửa tay **không mất** khi chạy lại NB3/NB4 (tự điền lại, có bản sao lưu trong `06_review/`). **Đóng Excel trước khi chạy**; nếu file đang mở, notebook báo lỗi và không ghi đè.
-
-## 7. NB4 — dóng hàng và kiểm tra dịch âm
-
-Cell 1 kiểm tra tool thầy (mục 2). Các cell tiếp: `read_review` + `build_rows` (tách vế) → `write_parallel` (ghi `07_dong_hang/`, in `ok`, `n_rows`…) → `run_tool` + `annotate` → `write_review(..., tool=tool)` ghi kết quả vào 3 cột của `review.xlsx`:
-
-- `tinh_trang_dich_am`: `khop` / `con_loi` / `bo_qua`
-- `loi_dich_am`: chữ nào lệch (vế, vị trí chữ)
-- `goi_y_tool`: chữ tool **đề xuất**, chỉ để tham khảo, **không bao giờ tự chép** vào `*_final`.
-
-Tool chỉ là kiểm tra chéo; kết quả ở `09_dich_am/` không gửi nhóm trưởng.
-
-**Vòng lặp:** lọc `tinh_trang_dich_am = con_loi` → so với ảnh → sửa `*_final` → **đóng Excel** → chạy lại NB4 **từ cell 2**. Dòng "Lần trước N mục còn lệch, lần này M." cho biết số lỗi giảm chưa.
-
-| tinh_trang_dich_am | loi_dich_am | Bạn thấy trong ảnh | Việc cần làm |
-|---|---|---|---|
-| `khop` | (trống) | — | Không làm gì. |
-| `con_loi` | vế 1, chữ 2: 鞏≠cùng | ảnh là 共 | OCR sai → sửa `han_final` thành 共. |
-| `con_loi` | vế 1, chữ 1: 萱≠Huyền | ảnh in "Huyên" | Phiên âm OCR sai → sửa `phien_am_final`. |
-| `con_loi` | vế 1, chữ 3: 不≠hất | sách in đúng như vậy (dị thể / từ điển tool thiếu) | Giữ nguyên; tool chỉ là kiểm tra chéo. |
-
-## 8. NB5 — đóng gói
-
-1. Cell 3: đặt `SECTION_ID`. `OWNER` (họ tên người phụ trách) là **tùy chọn**: để trống vẫn đóng gói được. Tên chỉ dùng cho file phân công nội bộ của nhóm trưởng, **không** nằm trong bộ kết quả nộp giảng viên.
-2. **Đóng `review.xlsx`**, rồi Run All. Notebook xuất lại dóng hàng từ `review.xlsx` mới nhất, tạo Label/fileState PPOCRLabel, cảnh báo nếu phần chưa đủ trang hoặc còn `con_loi` (vẫn đóng gói được).
-3. Kết quả: `outputs/hoanh_phi_3000/<SECTION_ID>/<SECTION_ID>_submit.zip` gồm: `manifest.json`, `review.xlsx`, `07_dong_hang/` (TSV, XLSX, `pairs_with_keys.jsonl`, `validation_report.json`), `08_ppocrlabel/<model>/{Label.txt,fileState.txt}` (PaddleOCRV5, VietOCR, SenOCR-Vi, SenOCR-Zh, Qwen2.5-VL-7B, 03_ocr_Final), `images/` (ảnh trang jpg). **Không có** `09_dich_am/`.
-4. Gửi file zip cho nhóm trưởng.
-
-## 9. NB6 — nhóm trưởng gộp
-
-1. Chép các `<SECTION_ID>_submit.zip` vào `team_inbox/`.
-2. Chạy NB6 (chỉnh `N_MEMBERS`, `COPY_IMAGES` = `"all"` / `"final"` / `"none"` nếu cần). Gói `validation_ok` sai bị bỏ; hai gói cùng phần lấy gói mới hơn; thứ tự phần theo `book_config.json`.
-3. Kết quả ở `Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom/`:
-
-```
-Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom/
-├── 01_nguon/       PDF sách
-├── 02_ocr_tho/     <Model>/ (PaddleOCRV5, VietOCR, SenOCR-Vi, SenOCR-Zh, Qwen2.5-VL-7B)
-├── 03_ocr_Final/   Label.txt, fileState.txt, ảnh trang
-├── 04_dong_hang/   ..._parallel.tsv, ..._parallel.xlsx (sheet DONG_HANG + THONG_KE: phần, trang, số dòng, tình trạng)
-└── 05_bao_cao/     *_clean.txt, thong_ke.json
+```text
+outputs/hoanh_phi_3000/<section_id>/
+├── 01_images/
+├── 02_layout/
+├── 03_crops/
+├── 04_ocr_raw/
+├── 05_voted/
+├── 06_review/
+├── 07_dong_hang/
+├── 08_ppocrlabel/
+├── 09_dich_am/
+├── reports/
+├── kaggle_upload/
+└── <section_id>_submit.zip
 ```
 
-Thư mục này là bộ kết quả nộp giảng viên; **không chứa tên thành viên**.
+Các thư mục này là artifact chạy local và không thuộc source public.
 
-4. NB6 ghi thêm `team_inbox/phan_cong.xlsx` (phần | người làm | file zip | trang | số dòng | tình trạng) — **chỉ cho nhóm trưởng** làm báo cáo nội bộ, không chép vào thư mục nộp.
+## Kiểm thử
 
-`team_inbox/` và thư mục nộp đều nằm trong `.gitignore`.
+Chạy từ thư mục gốc repository:
 
-## 10. Gỡ lỗi nhanh
+```powershell
+python -m compileall -q hoanhphi_ocr tests
+python -m pytest tests -q
+```
 
-- "Mở notebook từ thư mục có book_config.json": mở Jupyter từ thư mục dự án.
-- File Excel đang mở → đóng Excel rồi chạy lại cell.
-- NB4 báo thiếu tool: làm theo mục 2.
-- Sửa khung tay: `02_layout/overrides.json` (xem NB1 mục 4). Tọa độ theo ảnh gốc, không theo ảnh debug thu nhỏ.
+Test tập trung vào layout, voting, giữ chỉnh sửa tay trong `review.xlsx`,
+xuất dóng hàng, PPOCRLabel, submit ZIP và gộp NB6.
+
+## Quy tắc dữ liệu chính
+
+- Người dùng chỉ chỉnh các cột `*_final` và `drop` trong `review.xlsx`.
+- NB4 xuất TSV/XLSX với bốn cột: `Hán | Phiên âm | Dịch nghĩa | Trang`.
+- TSV không có dòng tiêu đề; XLSX có sheet `DONG_HANG` và `THONG_KE`.
+- `Trang` là trang PDF đầu tiên của mục tương ứng.
+- NB5 tạo ZIP có `manifest.json`, `review.xlsx`, `07_dong_hang/`,
+  `08_ppocrlabel/` và ảnh trang.
+- NB6 ở chế độ chuẩn chỉ nhận TSV bốn cột do NB5 mới tạo.
+- `complete=False` chỉ là cờ cảnh báo về mức độ đầy đủ OCR/layout; ZIP vẫn có
+  thể được tạo để kiểm tra hoặc gộp theo quyết định của người chạy.
+
+Chi tiết contract nằm trong [docs/data_contract.md](docs/data_contract.md).
+
+## Những gì không đưa lên GitHub
+
+Các file local sau được ignore:
+
+- PDF nguồn và model/cache.
+- `outputs/`, `team_inbox/` và thư mục kết quả NB6.
+- `problem.md`, `compact.md`, `scratchpad/` và ảnh ghi chú cá nhân.
+- ZIP trung gian, file tạm và metadata Jupyter local.
+
+Không commit token Kaggle/GitHub, cookie, API key hoặc thông tin tài khoản vào
+notebook, source code hay tài liệu.

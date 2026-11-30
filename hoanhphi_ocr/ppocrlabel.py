@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from .pipeline import ALL_MODELS
 from .storage import read_json, read_jsonl
@@ -30,6 +31,28 @@ def _rect(x1, y1, x2, y2):
 
 def _entry(text, points):
     return {"transcription": text, "points": points, "difficult": False}
+
+
+def _split_for_crops(text, need: int) -> list[str] | None:
+    """Tách text theo số dòng crop khi review chỉ lưu một dòng dài.
+
+    Ưu tiên các dòng thật. Nếu OCR/review đã nối các dòng bằng dấu ``;`` hoặc
+    ``.`` thì dùng dấu câu đó để khôi phục các phần. Trả ``None`` khi không có
+    cách tách chắc chắn; khi đó caller vẫn giữ cảnh báo thay vì tự đoán vị trí.
+    """
+    lines = clean_lines(text)
+    if len(lines) == need:
+        return lines
+    flat = " ".join(str(text or "").split())
+    candidates = []
+    for sep in (";", "；"):
+        candidates.append([p.strip() for p in flat.split(sep) if p.strip()])
+    for sep in (".", "。"):
+        candidates.append([p.strip() for p in re.split(rf"(?<=[{re.escape(sep)}])\s*", flat) if p.strip()])
+    for parts in candidates:
+        if len(parts) == need:
+            return parts
+    return None
 
 
 def _model_boxes(project, model, crop):
@@ -56,25 +79,27 @@ def _final_texts(crops, slot_of, row) -> dict:
     for slot, cs in by_slot.items():
         if slot == "pending":                      # gộp phiên âm + dịch chưa tách: lấy cột chưa có vùng riêng
             cols = [k for k in ("phien_am", "viet") if k not in by_slot]
-            lines = [l for k in cols for l in clean_lines(row.get(COL[k]))]
+            raw_text = "\n".join(str(row.get(COL[k]) or "") for k in cols)
         else:
-            lines = clean_lines(row.get(COL[slot]))
+            raw_text = row.get(COL[slot])
         kind = "han" if slot == "han" else "viet"
         joiner = "" if kind == "han" else " "
         if len(cs) == 1:
-            parts = [lines]
+            parts = [clean_lines(raw_text)]
         else:
             need = sum(int(c.get("n_lines") or 1) for c in cs)
-            if need == len(lines):
+            lines = _split_for_crops(raw_text, need)
+            if lines is not None:
                 parts, i = [], 0
                 for c in cs:
                     n = int(c.get("n_lines") or 1)
                     parts.append(lines[i:i + n])
                     i += n
             else:
-                print(f"CẢNH BÁO: mục {cs[0]['item_id']} ({slot}) có {len(lines)} dòng nhưng các crop cần {need} "
+                actual = len(clean_lines(raw_text))
+                print(f"CẢNH BÁO: mục {cs[0]['item_id']} ({slot}) có {actual} dòng/phần nhưng các crop cần {need} "
                       f"→ gom cả vào crop đầu, kiểm tra lại bằng PPOCRLabel")
-                parts = [lines] + [[] for _ in cs[1:]]
+                parts = [clean_lines(raw_text)] + [[] for _ in cs[1:]]
         for c, ls in zip(cs, parts):
             out[c["crop_id"]] = clean_cell(joiner.join(ls), kind)
     return out

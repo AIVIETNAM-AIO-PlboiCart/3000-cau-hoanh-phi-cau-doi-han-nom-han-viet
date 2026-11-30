@@ -71,6 +71,15 @@ def _bboxes(project, v, n_ve, crops=None) -> list:
     return [whole] * n_ve
 
 
+def _pair_bbox(project, v, crops=None):
+    """Một bbox bao toàn bộ chữ Hán của một cặp, dùng cho tool pair-level."""
+    if crops is None:
+        crops = {c["crop_id"]: c for c in project.crops()}
+    boxes = [crops[cid]["box"] for cid in (v.get("crops") or {}).get("han", []) if cid in crops]
+    return ([min(b[0] for b in boxes), min(b[1] for b in boxes),
+             max(b[2] for b in boxes), max(b[3] for b in boxes)] if boxes else "")
+
+
 def tool_rows(rows, voted_by_item, project=None) -> list[dict]:
     voted = _voted_map(voted_by_item)
     n_ve = {}
@@ -82,8 +91,16 @@ def tool_rows(rows, voted_by_item, project=None) -> list[dict]:
         han, qn = strip_punct_han(r.get("han")), strip_punct_qn(r.get("phien_am"))
         if not han or not qn:
             continue
-        iid, ve = r["item_id"], int(r.get("ve") or 1)
+        iid = r["item_id"]
         v = voted.get(iid) or {}
+        if r.get("row_unit") == "pair":
+            fb = strip_punct_han(v.get("han_fallback"))
+            if len(_tokens(fb)) != len(_tokens(han)):
+                fb = ""
+            bbox = _pair_bbox(project, v, crops) if project is not None and v else ""
+            out.append({"ID": iid, "HanNom": han, "DichAm": qn, "Fallback": fb, "Bbox": bbox})
+            continue
+        ve = int(r.get("ve") or 1)
         parts = _fallback_parts(v.get("han_fallback"), n_ve[iid])
         fb = strip_punct_han(parts[ve - 1]) if parts and ve - 1 < len(parts) else ""
         if len(_tokens(fb)) != len(_tokens(han)):
@@ -175,6 +192,38 @@ def annotate(project, rows, review_rows=None, voted=None, data=None) -> dict:
         orig = finals.get(iid) or "".join(r["han"] for r in item_rows)
         spans = [m.span() for m in _TOKEN.finditer(orig)]
         errors, repl, ran, offset = [], {}, False, 0
+        if any(r.get("row_unit") == "pair" for r in item_rows):
+            x = inputs.get(iid)
+            if x is not None:
+                ran = True
+                a_han, a_qn, info = tool.levenshtein_align(
+                    x["HanNom"], x["DichAm"], trans, None, x["Fallback"] or None, similar,
+                    damaged_tokens=["[MASK]"])
+                k = 0
+                for ch, w, flag in zip(a_han, a_qn, info):
+                    if ch == "_" and flag is False:
+                        errors.append(f'thiếu chữ cho "{w}"')
+                        continue
+                    k += 1
+                    if w == "_" and flag is False:
+                        errors.append(f'thừa chữ "{ch}"')
+                    elif flag is False:
+                        errors.append(f"chữ {k}: {ch}≠{w}")
+                    elif flag in ("ocr_fallback", "similarity") and k - 1 < len(spans):
+                        repl[k - 1] = ch
+            goi_y = ""
+            if repl:
+                out, last = [], 0
+                for i, (s, e) in enumerate(spans):
+                    if i in repl:
+                        out += [orig[last:s], repl[i]]
+                        last = e
+                goi_y = "".join(out) + orig[last:]
+                if goi_y == orig:
+                    goi_y = ""
+            res[iid] = {"tinh_trang": "bo_qua" if not ran else ("con_loi" if errors else "khop"),
+                        "loi": "; ".join(errors), "goi_y": goi_y}
+            continue
         for r in sorted(item_rows, key=lambda x: int(x.get("ve") or 1)):
             ve = int(r.get("ve") or 1)
             x = inputs.get(f"{iid}#{ve}")
