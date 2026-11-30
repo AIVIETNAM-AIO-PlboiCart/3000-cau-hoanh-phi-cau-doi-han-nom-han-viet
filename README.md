@@ -12,7 +12,7 @@ Tên repository GitHub đề xuất:
 Sau khi tạo repository, link tải nhanh có dạng:
 
 ```text
-https://github.com/<GITHUB_OWNER>/3000-cau-hoanh-phi-cau-doi-han-nom-han-viet/releases/latest/download/Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom.pdf
+https://github.com/AIVIETNAM-AIO-PlboiCart/3000-cau-hoanh-phi-cau-doi-han-nom-han-viet/releases/latest/download/Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom.pdf
 ```
 
 PDF nguồn không commit vào Git history. Khi phát hành, tải PDF từ GitHub
