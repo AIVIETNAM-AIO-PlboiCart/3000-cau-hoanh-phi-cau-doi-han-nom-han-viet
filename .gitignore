@@ -5,7 +5,9 @@ __pycache__/
 outputs/
 tmp/
 *.pyc
-book/
+/book/*
+!/book/
+!/book/README.md
 docs/*.pdf
 tools/SN-QN-alignment/
 _backup/

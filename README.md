@@ -118,6 +118,10 @@ tools/SN-QN-alignment/dict/
 
 ## Chuẩn bị PDF từ GitHub Release
 
+Hướng dẫn ngắn gọn cũng được đặt tại [`book/README.md`](book/README.md).
+Thư mục `book/` giữ README này trên GitHub, còn PDF sách nguồn được tải về
+local từ GitHub Release.
+
 Sau khi tạo Release, upload asset:
 
 ```text
@@ -130,8 +134,8 @@ Tải asset về thư mục `book/` của bản checkout local:
 book/Sach_3000_cau_hoanh_phi_cau_doi_Han_Nom.pdf
 ```
 
-`book/` được ignore nên PDF không bị commit nhầm. Các notebook kiểm tra đường
-dẫn này thông qua `book_config.json`.
+`book/` chỉ giữ `README.md` trong Git; PDF sách nguồn vẫn bị ignore để không bị
+commit nhầm. Các notebook kiểm tra đường dẫn này thông qua `book_config.json`.
 
 ## Các phần của sách
 
